@@ -289,14 +289,17 @@
             </div>
             <div class="admin-form-row">
               <div class="admin-field"><label>Email (must match their Auth login)</label><input type="email" id="s-email" placeholder="staff@creativelinetravels.ae" required></div>
-              <div class="admin-field"><label>Role</label>
-                <select id="s-role">
-                  <option value="leadAdmin">Lead Admin — full control</option>
-                  <option value="admin">Admin — content only</option>
-                  <option value="webmaster">Webmaster — content + video/technical</option>
-                  <option value="accounts">Accounts — analytics only (read-only)</option>
-                  <option value="ticketing">Ticketing Staff — enquiries only</option>
-                </select>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field">
+                <label>Role(s) — tick as many as this person should have</label>
+                <div class="role-check-group">
+                  <label class="member-toggle"><input type="checkbox" class="s-role-check" value="leadAdmin"> Lead Admin — full control</label>
+                  <label class="member-toggle"><input type="checkbox" class="s-role-check" value="admin"> Admin — content only</label>
+                  <label class="member-toggle"><input type="checkbox" class="s-role-check" value="webmaster"> Webmaster — content + video/technical</label>
+                  <label class="member-toggle"><input type="checkbox" class="s-role-check" value="accounts"> Accounts — analytics only (read-only)</label>
+                  <label class="member-toggle"><input type="checkbox" class="s-role-check" value="ticketing"> Ticketing Staff — enquiries only</label>
+                </div>
               </div>
             </div>
             <button type="submit" class="btn btn-primary" id="staff-submit-btn"><i class="fas fa-plus"></i> Save Staff Record</button>

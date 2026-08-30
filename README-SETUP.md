@@ -191,7 +191,7 @@ The panels themselves:
 - **Popup Banner** — write a title/message/image/button, toggle it on, and choose whether it shows once per visit or every page load.
 - **Video Background** — paste your Cloudinary (or any direct .mp4) URL for the home and about page headers.
 - **Enquiries** — every Quick Enquiry and Contact form submission is logged here automatically (in addition to the instant WhatsApp message the customer's browser opens as before). It's also a lightweight follow-up CRM: use "Add Enquiry" to log a lead that came in another way (referral, WhatsApp, phone, walk-in, social media). Pick an Enquiry Type — Visa, Ticket, Tour Package, or Other Service — and the form shows the fields relevant to that type (route + travel date for tickets, destination for tour packages, sector for other services), plus a Sub Tag, who's attending/following up (any staff member except Webmaster), the enquired date, and last follow-up date. Edit an entry any time to update its status or follow-up date.
-- **Staff Management** (Lead Admin only) — add or update staff records: paste a Firebase User UID + name/email/role. See "Adding a new staff member" below.
+- **Staff Management** (Lead Admin only) — add or update staff records: paste a Firebase User UID + name/email, then tick as many roles as that person should have. A staff member with multiple roles ticked gets the combined access of all of them (e.g. Admin + Accounts sees both content panels and Dashboard & Analytics). See "Adding a new staff member" below.
 
 ### Uploading images
 

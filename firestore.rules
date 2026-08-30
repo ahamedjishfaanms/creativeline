@@ -5,9 +5,13 @@ rules_version = '2';
 //
 // ROLE-BASED ACCESS: every staff member who can sign into admin.html has a
 // matching document at /staff/{uid} (uid = their Firebase Authentication
-// User UID) that stores their name, email, role, phone, photo, and online
-// status. Passwords are NEVER stored in this database — they live only
-// inside Firebase Authentication itself, which Google secures separately.
+// User UID) that stores their name, email, roles (an ARRAY — a person can
+// hold more than one role at once, and gets the union of what each role
+// allows), phone, photo, and online status. Passwords are NEVER stored in
+// this database — they live only inside Firebase Authentication itself,
+// which Google secures separately. Older records saved before multi-role
+// support existed may still have a single "role" string instead of
+// "roles" — myRoles() below falls back to that automatically.
 //
 // Roles:
 //   leadAdmin  - full control: all content, video/technical settings,
@@ -40,21 +44,24 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Looks up the signed-in user's role from their /staff/{uid} record.
-    // get() here is a direct system read (it does not re-run these rules),
-    // so this cannot recurse.
-    function myRole() {
-      return isSignedIn()
-        ? get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role
-        : null;
+    // Looks up the signed-in user's roles from their /staff/{uid} record —
+    // always returns a list, even for a single-role account. get() here is
+    // a direct system read (it does not re-run these rules), so this
+    // cannot recurse.
+    function myRoles() {
+      return isSignedIn() ? staffRolesOf(request.auth.uid) : [];
+    }
+    function staffRolesOf(uid) {
+      let d = get(/databases/$(database)/documents/staff/$(uid)).data;
+      return ('roles' in d) ? d.roles : (('role' in d) ? [d.role] : []);
     }
 
-    function isLeadAdmin()      { return myRole() == 'leadAdmin'; }
-    function isContentRole()    { return myRole() in ['leadAdmin', 'admin', 'webmaster']; }
-    function isWebmaster()      { return myRole() in ['leadAdmin', 'webmaster']; }
-    function isTicketing()      { return myRole() in ['leadAdmin', 'ticketing']; }
-    function isGroupManager()   { return myRole() in ['leadAdmin', 'admin']; }
-    function canViewDashboard() { return myRole() in ['leadAdmin', 'accounts', 'webmaster', 'ticketing']; }
+    function isLeadAdmin()      { return 'leadAdmin' in myRoles(); }
+    function isContentRole()    { return myRoles().hasAny(['leadAdmin', 'admin', 'webmaster']); }
+    function isWebmaster()      { return myRoles().hasAny(['leadAdmin', 'webmaster']); }
+    function isTicketing()      { return myRoles().hasAny(['leadAdmin', 'ticketing']); }
+    function isGroupManager()   { return myRoles().hasAny(['leadAdmin', 'admin']); }
+    function canViewDashboard() { return myRoles().hasAny(['leadAdmin', 'accounts', 'webmaster', 'ticketing']); }
 
     // True if the signed-in user is a member of the given group, or is
     // Lead Admin (who can see/post in every group for oversight).
@@ -116,12 +123,12 @@ service cloud.firestore {
       allow delete: if isLeadAdmin();
     }
 
-    // Staff directory: email, name, role, phone, photo, online status —
-    // never a password. Any signed-in staff member can read the whole
-    // roster (needed for the assignee picker, the message contact list,
-    // and presence dots). Only Lead Admin can create/delete records or
-    // change someone else's role; a staff member may update ONLY their own
-    // name/phone/photo/online-status fields (their profile + presence).
+    // Staff directory: email, name, roles (array), phone, photo, online
+    // status — never a password. Any signed-in staff member can read the
+    // whole roster (needed for the assignee picker, the message contact
+    // list, and presence dots). Only Lead Admin can create/delete records
+    // or change someone's role(s); a staff member may update ONLY their
+    // own name/phone/photo/online-status fields (their profile + presence).
     match /staff/{staffId} {
       allow read: if isSignedIn();
       allow create, delete: if isLeadAdmin();

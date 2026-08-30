@@ -32,7 +32,30 @@ const ROLE_LABELS = {
 const ASSIGNABLE_ROLES = ['leadAdmin', 'admin', 'accounts', 'ticketing'];
 // Roles that may add/remove staff from a group's membership.
 const GROUP_MANAGER_ROLES = ['leadAdmin', 'admin'];
-let currentRole = null;
+// A staff member can now hold more than one role at once — their access is
+// the UNION of every role they've been given. currentRoles is always an
+// array (even for a single-role account).
+let currentRoles = [];
+
+// Reads a staff record's roles, supporting both the current multi-role
+// array field and older single-role records saved before this feature
+// existed (staff.role) — so nothing needs to be re-entered in Firestore
+// for accounts that already existed.
+function getStaffRoles(s) {
+  if (!s) return [];
+  if (Array.isArray(s.roles) && s.roles.length) return s.roles;
+  if (s.role) return [s.role];
+  return [];
+}
+// Union of every panel any of the given roles can see.
+function getAllowedPanels(roles) {
+  const allowed = new Set();
+  roles.forEach(r => (ROLE_PANELS[r] || []).forEach(p => allowed.add(p)));
+  return allowed;
+}
+function roleLabels(roles) {
+  return roles.map(r => ROLE_LABELS[r] || r).join(', ') || 'No role';
+}
 
 /* ---------------- Toast ---------------- */
 let toastTimer;
@@ -69,15 +92,16 @@ onAuthStateChanged(auth, async (user) => {
   if (user) {
     try {
       const staffSnap = await getDoc(doc(db, 'staff', user.uid));
-      if (!staffSnap.exists() || !ROLE_PANELS[staffSnap.data().role]) {
+      const staff = staffSnap.exists() ? staffSnap.data() : null;
+      const roles = getStaffRoles(staff).filter(r => ROLE_PANELS[r]);
+      if (!staffSnap.exists() || !roles.length) {
         $('login-error').textContent = 'Your account is signed in but has no assigned role yet. Ask a Lead Admin to add you in Staff Management.';
         await signOut(auth);
         return;
       }
-      const staff = staffSnap.data();
       currentUser = user;
-      currentRole = staff.role;
-      applyRolePermissions(currentRole, staff.name || user.email);
+      currentRoles = roles;
+      applyRolePermissions(currentRoles, staff.name || user.email);
       $('login-wrap').style.display = 'none';
       $('admin-shell').classList.add('active');
       startStaffDirectorySubscription();
@@ -90,7 +114,7 @@ onAuthStateChanged(auth, async (user) => {
     }
   } else {
     currentUser = null;
-    currentRole = null;
+    currentRoles = [];
     stopPresenceHeartbeat();
     stopStaffDirectorySubscription();
     $('login-wrap').style.display = 'flex';
@@ -266,7 +290,7 @@ async function ensureFixedGroupsExist() {
   // Only Admin/Lead Admin can create groups per the security rules — for
   // everyone else this silently does nothing, which is fine, since one of
   // those two roles will have visited this panel already in practice.
-  if (!GROUP_MANAGER_ROLES.includes(currentRole)) return;
+  if (!currentRoles.some(r => GROUP_MANAGER_ROLES.includes(r))) return;
   for (const g of FIXED_GROUPS) {
     try {
       const snap = await getDoc(doc(db, 'groups', g.id));
@@ -299,7 +323,7 @@ function renderStaffContactList() {
     const convoId = dmConvoId(currentUser.uid, s.uid);
     const active = activeThread?.type === 'dm' && activeThread.id === convoId;
     return `<div class="contact-row ${active ? 'active' : ''}" data-dm="${s.uid}">
-      ${presenceDot(s)}<span>${escapeHtml(s.name || s.email || 'Staff')}</span> <small style="color:#94a3b8;">(${escapeHtml(ROLE_LABELS[s.role] || s.role || '')})</small>
+      ${presenceDot(s)}<span>${escapeHtml(s.name || s.email || 'Staff')}</span> <small style="color:#94a3b8;">(${escapeHtml(roleLabels(getStaffRoles(s)))})</small>
     </div>`;
   }).join('');
   list.querySelectorAll('[data-dm]').forEach(row => row.addEventListener('click', () => openDmThread(row.dataset.dm)));
@@ -367,7 +391,7 @@ function subscribeThreadMessages() {
 function renderGroupManageUI() {
   const manageBox = $('thread-manage');
   if (!manageBox) return;
-  if (!activeThread || activeThread.type !== 'group' || !GROUP_MANAGER_ROLES.includes(currentRole)) {
+  if (!activeThread || activeThread.type !== 'group' || !currentRoles.some(r => GROUP_MANAGER_ROLES.includes(r))) {
     manageBox.style.display = 'none';
     return;
   }
@@ -377,7 +401,7 @@ function renderGroupManageUI() {
   manageBox.innerHTML = `<details><summary>Manage members (${members.length})</summary>
     <div class="member-toggle-list">
       ${Object.values(staffDirectory).map(s => `
-        <label class="member-toggle"><input type="checkbox" data-member="${s.uid}" ${members.includes(s.uid) ? 'checked' : ''}> ${escapeHtml(s.name || s.email)} <small>(${escapeHtml(ROLE_LABELS[s.role] || s.role)})</small></label>
+        <label class="member-toggle"><input type="checkbox" data-member="${s.uid}" ${members.includes(s.uid) ? 'checked' : ''}> ${escapeHtml(s.name || s.email)} <small>(${escapeHtml(roleLabels(getStaffRoles(s)))})</small></label>
       `).join('')}
     </div></details>`;
   manageBox.querySelectorAll('[data-member]').forEach(cb => {
@@ -404,7 +428,7 @@ function initProfile() {
     $('profile-photo').value = s.photoUrl || '';
     $('profile-name').value = s.name || '';
     $('profile-phone').value = s.phone || '';
-    $('profile-role').value = ROLE_LABELS[s.role] || s.role || '';
+    $('profile-role').value = roleLabels(getStaffRoles(s));
   }).catch(err => console.warn(err));
 
   form.addEventListener('submit', async (e) => {
@@ -418,20 +442,21 @@ function initProfile() {
       });
       toast('Profile saved.');
       const pill = $('role-pill');
-      if (pill) pill.textContent = `${$('profile-name').value.trim()} · ${ROLE_LABELS[currentRole] || currentRole}`;
+      if (pill) pill.textContent = `${$('profile-name').value.trim()} · ${roleLabels(currentRoles)}`;
     } catch (err) {
       toast('Could not save profile: ' + err.message, true);
     }
   });
 }
 
-/* Shows/hides sidebar buttons and panels based on the signed-in role, and
-   lands the user on the first panel their role can actually see. */
-function applyRolePermissions(role, name) {
-  const allowed = ROLE_PANELS[role] || [];
+/* Shows/hides sidebar buttons and panels based on the UNION of every role
+   the signed-in staff member holds, and lands them on the first panel they
+   can actually see. */
+function applyRolePermissions(roles, name) {
+  const allowed = getAllowedPanels(roles);
   let firstVisible = null;
   document.querySelectorAll('.admin-nav-btn[data-panel]').forEach(btn => {
-    const canSee = allowed.includes(btn.dataset.panel);
+    const canSee = allowed.has(btn.dataset.panel);
     btn.style.display = canSee ? '' : 'none';
     btn.classList.remove('active');
     if (canSee && !firstVisible) firstVisible = btn.dataset.panel;
@@ -443,7 +468,7 @@ function applyRolePermissions(role, name) {
   }
   const pill = $('role-pill');
   if (pill) {
-    pill.textContent = `${name} · ${ROLE_LABELS[role] || role}`;
+    pill.textContent = `${name} · ${roleLabels(roles)}`;
     pill.style.display = 'block';
   }
 }
@@ -462,16 +487,16 @@ let panelsInitialized = false;
 function initAllPanels() {
   if (panelsInitialized) return;
   panelsInitialized = true;
-  const allowed = ROLE_PANELS[currentRole] || [];
-  if (allowed.includes('offers')) initOffers();
-  if (allowed.includes('testimonials')) initTestimonials();
-  if (allowed.includes('popup')) initPopup();
-  if (allowed.includes('video')) initVideo();
-  if (allowed.includes('dashboard')) initDashboard();
-  if (allowed.includes('enquiries')) initEnquiries();
-  if (allowed.includes('staff')) initStaff();
-  if (allowed.includes('messages')) initMessages();
-  if (allowed.includes('profile')) initProfile();
+  const allowed = getAllowedPanels(currentRoles);
+  if (allowed.has('offers')) initOffers();
+  if (allowed.has('testimonials')) initTestimonials();
+  if (allowed.has('popup')) initPopup();
+  if (allowed.has('video')) initVideo();
+  if (allowed.has('dashboard')) initDashboard();
+  if (allowed.has('enquiries')) initEnquiries();
+  if (allowed.has('staff')) initStaff();
+  if (allowed.has('messages')) initMessages();
+  if (allowed.has('profile')) initProfile();
 }
 
 /* ============================================================
@@ -847,9 +872,9 @@ function initEnquiries() {
     const select = $('e-assigned');
     if (!select) return;
     const current = select.value;
-    const options = Object.values(staff).filter(s => s.role !== 'webmaster');
+    const options = Object.values(staff).filter(s => !getStaffRoles(s).includes('webmaster'));
     select.innerHTML = '<option value="">— Select staff —</option>' +
-      options.map(s => `<option value="${s.uid}">${escapeHtml(s.name || s.email)} (${escapeHtml(ROLE_LABELS[s.role] || s.role)})</option>`).join('');
+      options.map(s => `<option value="${s.uid}">${escapeHtml(s.name || s.email)} (${escapeHtml(roleLabels(getStaffRoles(s)))})</option>`).join('');
     if (current) select.value = current;
   });
 
@@ -1035,7 +1060,7 @@ function initStaff() {
       row.innerHTML = `
         <div class="icon-box">${s.photoUrl ? `<img src="${s.photoUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">` : '<i class="fas fa-user"></i>'}</div>
         <div class="info"><h4>${presenceDot(s)}${escapeHtml(s.name || 'Unnamed')} <small style="color:#94a3b8;">(${escapeHtml(s.email || '')})</small></h4><p>UID: ${escapeHtml(d.id)}${s.phone ? ` · ${escapeHtml(s.phone)}` : ''}</p></div>
-        <span class="badge role-badge">${escapeHtml(ROLE_LABELS[s.role] || s.role || '')}</span>
+        <span class="badge role-badge">${escapeHtml(roleLabels(getStaffRoles(s)))}</span>
         <div class="actions">
           <button class="btn btn-secondary btn-sm" data-edit="${d.id}"><i class="fas fa-pen"></i></button>
           <button class="btn btn-danger btn-sm" data-delete="${d.id}"><i class="fas fa-trash"></i></button>
@@ -1050,10 +1075,12 @@ function initStaff() {
     e.preventDefault();
     const uid = $('s-uid').value.trim();
     if (!uid) { toast('Paste the Firebase User UID first.', true); return; }
+    const roles = Array.from(document.querySelectorAll('.s-role-check:checked')).map(cb => cb.value);
+    if (!roles.length) { toast('Tick at least one role.', true); return; }
     const data = {
       name: $('s-name').value.trim(),
       email: $('s-email').value.trim(),
-      role: $('s-role').value,
+      roles,
       updatedAt: serverTimestamp()
     };
     try {
@@ -1073,7 +1100,8 @@ function editStaff(uid, s) {
   $('s-uid').disabled = true;
   $('s-name').value = s.name || '';
   $('s-email').value = s.email || '';
-  $('s-role').value = s.role || 'admin';
+  const roles = getStaffRoles(s).length ? getStaffRoles(s) : ['admin'];
+  document.querySelectorAll('.s-role-check').forEach(cb => { cb.checked = roles.includes(cb.value); });
   $('staff-submit-btn').innerHTML = '<i class="fas fa-save"></i> Save Changes';
   $('staff-cancel-btn').style.display = 'inline-flex';
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1082,6 +1110,7 @@ function editStaff(uid, s) {
 function resetStaffForm() {
   $('staff-form').reset();
   $('s-uid').disabled = false;
+  document.querySelectorAll('.s-role-check').forEach(cb => { cb.checked = false; });
   $('staff-submit-btn').innerHTML = '<i class="fas fa-plus"></i> Save Staff Record';
   $('staff-cancel-btn').style.display = 'none';
 }

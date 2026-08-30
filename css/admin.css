@@ -109,6 +109,7 @@ body {
 .member-toggle-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 160px; overflow-y: auto; }
 .member-toggle { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 .member-toggle input { width: auto; }
+.role-check-group { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--a-border); border-radius: 8px; background: #fbfdfc; }
 .messages-thread-body { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
 .message-bubble { max-width: 70%; background: #eef2f7; border-radius: 12px; padding: 8px 12px; align-self: flex-start; }
 .message-bubble.mine { background: linear-gradient(135deg, var(--a-emerald), var(--a-emerald-dark)); color: #fff; align-self: flex-end; }
