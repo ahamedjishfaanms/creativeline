@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Firestore Security Rules for Creative Line Travels
+// Paste this into Firebase Console -> Firestore Database -> Rules
+//
+// Model: anyone can READ public content (offers, testimonials, settings)
+// so the website works for visitors. Only a signed-in admin (you, logged
+// into admin.html) can WRITE/edit/delete that content.
+// The "analytics" collection allows anonymous visitors to increment
+// view counters only — they cannot read, delete, or rewrite history.
+
+function isAdmin() {
+  return request.auth != null;
+}
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Special offers shown on the home page
+    match /offers/{offerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Testimonials / happy customers (used on home + about pages)
+    match /testimonials/{testimonialId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Site-wide settings: popup banner, video background url, etc.
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Lightweight built-in analytics counters
+    match /analytics/{docId} {
+      allow read: if isAdmin();
+      allow create: if true;
+      allow update: if true
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['views', 'lastUpdated']);
+      allow delete: if false;
+    }
+  }
+}

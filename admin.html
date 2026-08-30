@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel - Creative Line Travels</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/admin.css">
+<script src="js/firebase-config.js"></script>
+</head>
+<body>
+
+  <!-- Login -->
+  <div class="admin-login-wrap" id="login-wrap">
+    <div class="admin-login-card">
+      <img src="MEDIA/logo.png" alt="Creative Line Travels">
+      <h1>Admin Panel</h1>
+      <p class="sub">Sign in to manage your website content</p>
+      <input type="email" id="login-email" placeholder="Admin email" autocomplete="username">
+      <input type="password" id="login-password" placeholder="Password" autocomplete="current-password">
+      <button id="login-btn">Sign In</button>
+      <div class="admin-login-error" id="login-error"></div>
+    </div>
+  </div>
+
+  <!-- Shell -->
+  <div class="admin-shell" id="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="brand"><img src="MEDIA/logo.png" alt="Logo"><span>CLT Admin</span></div>
+      <button class="admin-nav-btn active" data-panel="dashboard"><i class="fas fa-chart-line"></i> Dashboard &amp; Analytics</button>
+      <button class="admin-nav-btn" data-panel="offers"><i class="fas fa-tags"></i> Special Offers</button>
+      <button class="admin-nav-btn" data-panel="testimonials"><i class="fas fa-star"></i> Testimonials</button>
+      <button class="admin-nav-btn" data-panel="popup"><i class="fas fa-bullhorn"></i> Popup Banner</button>
+      <button class="admin-nav-btn" data-panel="video"><i class="fas fa-video"></i> Video Background</button>
+      <button class="admin-nav-btn admin-logout" id="logout-btn"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+    </aside>
+
+    <main class="admin-main">
+
+      <!-- Dashboard / Analytics -->
+      <section class="admin-panel active" id="panel-dashboard">
+        <h2>Dashboard &amp; Analytics</h2>
+        <p class="panel-desc">A quick, built-in view of page traffic. For deeper analytics (traffic sources, devices, real-time visitors), connect a free Google Analytics 4 property — see README-SETUP.md.</p>
+        <div class="stat-grid" id="stat-grid">
+          <div class="stat-box"><div class="num" id="stat-total">–</div><div class="label">Total Page Views</div></div>
+          <div class="stat-box"><div class="num" id="stat-offers">–</div><div class="label">Active Offers</div></div>
+          <div class="stat-box"><div class="num" id="stat-testimonials">–</div><div class="label">Active Testimonials</div></div>
+          <div class="stat-box"><div class="num" id="stat-popup">–</div><div class="label">Popup Banner</div></div>
+        </div>
+        <div class="chart-wrap">
+          <h3 style="margin-bottom:16px; font-size:1.05rem;">Views by Page</h3>
+          <div id="views-chart"><p class="admin-empty">Loading analytics…</p></div>
+        </div>
+      </section>
+
+      <!-- Special Offers -->
+      <section class="admin-panel" id="panel-offers">
+        <h2>Special Offers</h2>
+        <p class="panel-desc">These appear in the "Special Offers" section on your home page. Toggle "Active" off to hide one without deleting it.</p>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Add New Offer</h3>
+          <form id="offer-form">
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Title</label><input type="text" id="offer-title" placeholder="e.g. Dubai to Tbilisi Flight Deal" required></div>
+              <div class="admin-field"><label>Badge / Discount tag</label><input type="text" id="offer-discount" placeholder="e.g. 30% OFF"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Description</label><textarea id="offer-description" placeholder="Short description shown on the card"></textarea></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Price (shown)</label><input type="text" id="offer-price" placeholder="e.g. AED 899"></div>
+              <div class="admin-field"><label>Old price (optional, struck through)</label><input type="text" id="offer-oldprice" placeholder="e.g. AED 1,299"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Image URL</label><input type="url" id="offer-image" placeholder="https://res.cloudinary.com/.../offer.jpg"></div>
+              <div class="admin-field"><label>Button link (optional — default opens WhatsApp)</label><input type="url" id="offer-link" placeholder="https://wa.me/971557504798?text=..."></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Display order</label><input type="number" id="offer-order" value="1" min="1"></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="offer-active" checked><label for="offer-active" style="margin:0;">Active (visible on site)</label></div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="offer-submit-btn"><i class="fas fa-plus"></i> Add Offer</button>
+            <button type="button" class="btn btn-secondary" id="offer-cancel-btn" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Current Offers</h3>
+          <div class="admin-list" id="offers-list"><p class="admin-empty">Loading…</p></div>
+        </div>
+      </section>
+
+      <!-- Testimonials -->
+      <section class="admin-panel" id="panel-testimonials">
+        <h2>Testimonials &amp; Happy Customers</h2>
+        <p class="panel-desc">Choose which page each testimonial appears on. These replace the sample reviews on the live site once you add at least one.</p>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Add New Testimonial</h3>
+          <form id="testimonial-form">
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Customer Name</label><input type="text" id="t-name" placeholder="e.g. Ahmed &amp; Family" required></div>
+              <div class="admin-field"><label>Package / Trip label</label><input type="text" id="t-package" placeholder="e.g. Georgia Tour"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Quote</label><textarea id="t-quote" placeholder="What did they say?" required></textarea></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Photo URL</label><input type="url" id="t-image" placeholder="https://..."></div>
+              <div class="admin-field"><label>Rating (1-5)</label><input type="number" id="t-rating" min="1" max="5" value="5"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Show on page</label>
+                <select id="t-page"><option value="home">Home page only</option><option value="about">About page only</option><option value="both">Both pages</option></select>
+              </div>
+              <div class="admin-field"><label>Display order</label><input type="number" id="t-order" value="1" min="1"></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="t-active" checked><label for="t-active" style="margin:0;">Active</label></div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="t-submit-btn"><i class="fas fa-plus"></i> Add Testimonial</button>
+            <button type="button" class="btn btn-secondary" id="t-cancel-btn" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Current Testimonials</h3>
+          <div class="admin-list" id="testimonials-list"><p class="admin-empty">Loading…</p></div>
+        </div>
+      </section>
+
+      <!-- Popup Banner -->
+      <section class="admin-panel" id="panel-popup">
+        <h2>Popup Banner</h2>
+        <p class="panel-desc">Shows as a pop-up on every page a few moments after a visitor arrives. Great for flash sales or announcements.</p>
+        <div class="admin-card">
+          <form id="popup-form">
+            <div class="admin-form-row">
+              <div class="admin-field checkbox"><input type="checkbox" id="p-enabled"><label for="p-enabled" style="margin:0;">Enable popup banner</label></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="p-once" checked><label for="p-once" style="margin:0;">Show only once per visit</label></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Title</label><input type="text" id="p-title" placeholder="e.g. Summer Sale is Live!"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Message</label><textarea id="p-message" placeholder="Details about the announcement"></textarea></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Image URL (optional)</label><input type="url" id="p-image" placeholder="https://..."></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Button text</label><input type="text" id="p-cta-text" placeholder="e.g. View Offers"></div>
+              <div class="admin-field"><label>Button link</label><input type="url" id="p-cta-link" placeholder="https://..."></div>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Popup Settings</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Video Background -->
+      <section class="admin-panel" id="panel-video">
+        <h2>Video Background</h2>
+        <p class="panel-desc">Paste a direct video URL (an .mp4 link from your free Cloudinary account works best — see README-SETUP.md). This loads lazily after first paint so it never slows your site down.</p>
+        <div class="admin-card">
+          <form id="video-form">
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Home page header video URL</label><input type="url" id="v-home" placeholder="https://res.cloudinary.com/.../header.mp4"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>About page header video URL</label><input type="url" id="v-about" placeholder="https://res.cloudinary.com/.../about.mp4"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Poster image URL (shown instantly while video loads)</label><input type="url" id="v-poster" placeholder="https://... or MEDIA/hero-poster.jpg"></div>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Video Settings</button>
+          </form>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

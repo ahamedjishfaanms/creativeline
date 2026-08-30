@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Our Services - Creative Line Travels</title>
+<meta name="description" content="Full range of travel and government services from Creative Line Travels: flights, visas, hotels, holiday packages, business setup, attestation and more.">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/styles.css">
+<script src="js/firebase-config.js"></script>
+<style>
+  .services-header { background: linear-gradient(rgba(7,59,76,0.85), rgba(7,59,76,0.85)), url('MEDIA/uae.webp'); background-size: cover; background-position: center; height: 50vh; min-height: 380px; position: relative; display:flex; align-items:center; justify-content:center; text-align:center; }
+</style>
+</head>
+<body data-page="services">
+  <header class="services-header">
+    <nav class="navbar">
+      <div class="logo">
+        <img src="MEDIA/logo.png" alt="Creative Line Travels Logo" width="42" height="42">
+        <a href="index.html" class="logo-text">Creative Line Travels</a>
+      </div>
+      <div class="nav-links">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="index.html#destinations-section">Destinations</a></li>
+          <li><a href="services.html" class="active">Services</a></li>
+          <li><a href="about.html">About Us</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+        <div class="social-icons">
+          <a href="https://www.facebook.com/profile.php?id=61576148660295"><i class="fab fa-facebook-f"></i></a>
+          <a href="https://www.instagram.com/creativeline_travel/"><i class="fab fa-instagram"></i></a>
+          <a href="https://wa.me/971557504798"><i class="fab fa-whatsapp"></i></a>
+        </div>
+      </div>
+      <div class="hamburger"><span></span><span></span><span></span></div>
+    </nav>
+
+    <div class="mobile-overlay"></div>
+    <div class="mobile-menu">
+      <div class="mobile-menu-header">
+        <div class="mobile-logo"><img src="MEDIA/logo.png" alt="Creative Line Travels Logo" width="30" height="30"><span>Creative Line Travels</span></div>
+        <div class="mobile-close"><i class="fas fa-times"></i></div>
+      </div>
+      <div class="mobile-menu-content">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="services.html" class="active">Services</a></li>
+          <li><a href="about.html">About Us</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="header-content" style="position:relative; z-index:1;">
+      <div class="hero-content">
+        <h1>Our <span class="accent">Services</span></h1>
+        <p>Everything you need for your next trip or government transaction, all in one place.</p>
+      </div>
+    </div>
+  </header>
+
+  <section class="services-section" style="padding-top:100px;">
+    <div class="container">
+      <div class="services-category">
+        <h3 class="category-title">Travel &amp; Tourism Services</h3>
+        <div class="services-grid">
+          <div class="service-card"><div class="service-icon"><i class="fas fa-plane"></i></div><h3>Flight Ticketing</h3><p>Domestic and international flight bookings with competitive prices and flexible options.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-passport"></i></div><h3>Tourist Visa Assistance</h3><p>Comprehensive visa processing services for various countries with expert guidance.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-hotel"></i></div><h3>Hotel Reservations</h3><p>Wide range of accommodation options from budget to luxury worldwide.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-exchange-alt"></i></div><h3>Visa Change by Bus/Flight</h3><p>Convenient visa change services via border crossings or short flights.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-suitcase-rolling"></i></div><h3>Holiday Packages</h3><p>Tailored vacation packages to suit your preferences and budget.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-shield-alt"></i></div><h3>Travel Insurance</h3><p>Comprehensive coverage for medical emergencies, trip cancellations, and more.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-globe-asia"></i></div><h3>Inbound/Outbound Tours</h3><p>Curated tours showcasing the best of local and international destinations.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-bus"></i></div><h3>Airport Bus Service</h3><p>Comfortable and reliable airport transfers at competitive rates.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-kaaba"></i></div><h3>Umrah Packages</h3><p>Spiritual journeys with carefully planned itineraries and accommodations.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-globe"></i></div><h3>Global Visa Services</h3><p>Worldwide visa processing with expert consultation for all requirements.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-car"></i></div><h3>Desert Safari Excursions</h3><p>Authentic desert experiences with dune bashing, camel rides, and Bedouin camps.</p></div>
+        </div>
+      </div>
+
+      <div class="services-category">
+        <h3 class="category-title">Visa &amp; Legal Services</h3>
+        <div class="services-grid">
+          <div class="service-card"><div class="service-icon"><i class="fas fa-users"></i></div><h3>Family Visa Assistance</h3><p>Complete processing for family visas and dependents in the UAE.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-briefcase"></i></div><h3>Business Setup in Abu Dhabi</h3><p>End-to-end support for company formation and licensing in Abu Dhabi.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-certificate"></i></div><h3>Certificate Attestation</h3><p>Document legalization for educational and personal certificates.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-language"></i></div><h3>Legal Translation</h3><p>Certified translation services for all official documents.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-landmark"></i></div><h3>Immigration Services</h3><p>Expert assistance with all immigration-related processes and paperwork.</p></div>
+        </div>
+      </div>
+
+      <div class="services-category">
+        <h3 class="category-title">Government &amp; Admin Services</h3>
+        <div class="services-grid">
+          <div class="service-card"><div class="service-icon"><i class="fas fa-chart-line"></i></div><h3>Economic Development Support</h3><p>Guidance and services for business growth and economic initiatives.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-car"></i></div><h3>Traffic Department Services</h3><p>Vehicle registration, license processing, and traffic fine payments.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-file-alt"></i></div><h3>Tamim Service</h3><p>Comprehensive support for all Tamim platform transactions.</p></div>
+          <div class="service-card"><div class="service-icon"><i class="fas fa-hard-hat"></i></div><h3>Ministry of Labour Transactions</h3><p>Work permits, labor contracts, and all MOL-related services.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-section">
+    <div class="container">
+      <div class="cta-content">
+        <h2>Need Help With Something Not Listed?</h2>
+        <p>Reach out and our team will get back to you within the hour</p>
+        <div class="cta-buttons">
+          <a href="https://wa.me/971557504798" class="cta-button" target="_blank"><i class="fab fa-whatsapp"></i> Chat on WhatsApp</a>
+          <a href="contact.html" class="cta-button secondary">Contact Us</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-container">
+      <div class="footer-columns">
+        <div class="footer-column">
+          <div class="footer-logo"><img src="MEDIA/logo.png" alt="Creative Line Travels Logo" loading="lazy"><span>Creative Line Travels</span></div>
+          <p class="footer-about">Creating unforgettable travel experiences since 2010. We specialize in comprehensive travel solutions and government services.</p>
+        </div>
+        <div class="footer-column">
+          <h3 class="footer-title">Quick Links</h3>
+          <ul class="footer-links">
+            <li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li>
+            <li><a href="about.html">About Us</a></li><li><a href="contact.html">Contact</a></li>
+          </ul>
+        </div>
+        <div class="footer-column">
+          <h3 class="footer-title">Main Office</h3>
+          <div class="footer-contact">
+            <p><i class="fas fa-map-marker-alt"></i> Behind Alfardan Exchange, Meena Bazaar, Al Ain</p>
+            <p><i class="fas fa-phone"></i> 037512006</p>
+            <p><i class="fas fa-envelope"></i> creativelinetravel@gmail.com</p>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div class="footer-copyright">&copy; 2026 Creative Line Travels. All Rights Reserved.</div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="popup-root"></div>
+
+  <a href="https://wa.me/971557504798" class="whatsapp-float" target="_blank" aria-label="Chat on WhatsApp">
+    <i class="fab fa-whatsapp whatsapp-float-icon"></i>
+  </a>
+
+  <script src="js/core.js"></script>
+  <script type="module" src="js/dynamic.js"></script>
+</body>
+</html>
