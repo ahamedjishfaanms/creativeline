@@ -111,8 +111,19 @@ body {
   font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px; background: #e6f7ef; color: var(--a-emerald-dark);
 }
 .admin-list-item .badge.inactive { background: #f1f1f1; color: #888; }
+.admin-list-item .badge.role-badge { background: #eef2f7; color: var(--a-deep); }
 .admin-list-item .actions { display: flex; gap: 8px; flex-shrink: 0; }
+.admin-list-item .icon-box {
+  width: 56px; height: 56px; border-radius: 8px; flex-shrink: 0; background: #eef2f7;
+  display: flex; align-items: center; justify-content: center; color: var(--a-emerald-dark); font-size: 1.3rem;
+}
 .admin-empty { color: var(--a-muted); text-align: center; padding: 30px; font-size: 0.9rem; }
+
+.role-pill {
+  background: rgba(255,255,255,0.1); color: #fff; font-size: 0.76rem; padding: 6px 10px;
+  border-radius: 8px; margin: -10px 0 16px 8px; opacity: 0.9;
+}
+.admin-note { background: #fff8ec; border-color: #f5deac; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
 .stat-box { background: #fff; border: 1px solid var(--a-border); border-radius: var(--a-radius); padding: 20px; box-shadow: var(--a-shadow); }

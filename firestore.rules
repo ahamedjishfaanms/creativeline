@@ -3,45 +3,99 @@ rules_version = '2';
 // Firestore Security Rules for Creative Line Travels
 // Paste this into Firebase Console -> Firestore Database -> Rules
 //
-// Model: anyone can READ public content (offers, testimonials, settings)
-// so the website works for visitors. Only a signed-in admin (you, logged
-// into admin.html) can WRITE/edit/delete that content.
-// The "analytics" collection allows anonymous visitors to increment
-// view counters only — they cannot read, delete, or rewrite history.
-
-function isAdmin() {
-  return request.auth != null;
-}
+// ROLE-BASED ACCESS: every staff member who can sign into admin.html has a
+// matching document at /staff/{uid} (uid = their Firebase Authentication
+// User UID) that stores their name, email, and role. Passwords are NEVER
+// stored in this database — they live only inside Firebase Authentication
+// itself, which Google secures separately.
+//
+// Roles:
+//   leadAdmin  - full control: all content, video/technical settings,
+//                staff management, enquiries, analytics
+//   admin      - Special Offers, Testimonials, Popup Banner only
+//   webmaster  - same as admin, PLUS Video Background / technical settings
+//   accounts   - read-only analytics / dashboard
+//   ticketing  - customer enquiries only
+//
+// Everyone else (site visitors, not signed in) can read public content and
+// submit an enquiry, exactly as before.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Special offers shown on the home page
+    // Helper functions live inside this match block on purpose: get() and
+    // $(database) below are only in scope here, not at the top of the file.
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Looks up the signed-in user's role from their /staff/{uid} record.
+    // get() here is a direct system read (it does not re-run these rules),
+    // so this cannot recurse.
+    function myRole() {
+      return isSignedIn()
+        ? get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role
+        : null;
+    }
+
+    function isLeadAdmin()    { return myRole() == 'leadAdmin'; }
+    function isContentRole()  { return myRole() in ['leadAdmin', 'admin', 'webmaster']; }
+    function isWebmaster()    { return myRole() in ['leadAdmin', 'webmaster']; }
+    function isAccountsRole() { return myRole() in ['leadAdmin', 'accounts']; }
+    function isTicketing()    { return myRole() in ['leadAdmin', 'ticketing']; }
+
+    // Special offers shown on the home page.
+    // Admin, Webmaster, and Lead Admin can manage these.
     match /offers/{offerId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isContentRole();
     }
 
-    // Testimonials / happy customers (used on home + about pages)
+    // Testimonials / happy customers (used on home + about pages).
+    // Admin, Webmaster, and Lead Admin can manage these.
     match /testimonials/{testimonialId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isContentRole();
     }
 
-    // Site-wide settings: popup banner, video background url, etc.
+    // Site-wide settings. "popupBanner" is regular content (Admin/
+    // Webmaster/Lead Admin); "videoBackground" is technical/video, so only
+    // Webmaster and Lead Admin may change it.
     match /settings/{settingId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if settingId == 'videoBackground' ? isWebmaster() : isContentRole();
     }
 
-    // Lightweight built-in analytics counters
+    // Lightweight built-in analytics counters.
+    // Anyone can silently increment a pageview; only Accounts/Lead Admin
+    // can read the dashboard numbers.
     match /analytics/{docId} {
-      allow read: if isAdmin();
+      allow read: if isAccountsRole();
       allow create: if true;
       allow update: if true
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['views', 'lastUpdated']);
       allow delete: if false;
+    }
+
+    // Customer enquiries. Anyone visiting the site can create one (logged
+    // automatically alongside the instant WhatsApp message) — but only
+    // Ticketing Staff / Lead Admin can view or manage the list.
+    match /enquiries/{enquiryId} {
+      allow create: if true;
+      allow read, update: if isTicketing();
+      allow delete: if isLeadAdmin();
+    }
+
+    // Staff directory: email, name, role only — never a password.
+    // A signed-in staff member may read their OWN record (so admin.js can
+    // look up its own role right after login); only Lead Admin can list
+    // everyone or create/edit/delete staff records.
+    match /staff/{staffId} {
+      allow get: if isSignedIn() && (request.auth.uid == staffId || isLeadAdmin());
+      allow list: if isLeadAdmin();
+      allow write: if isLeadAdmin();
     }
   }
 }

@@ -28,11 +28,14 @@
   <div class="admin-shell" id="admin-shell">
     <aside class="admin-sidebar">
       <div class="brand"><img src="MEDIA/logo.png" alt="Logo"><span>CLT Admin</span></div>
+      <div class="role-pill" id="role-pill" style="display:none;"></div>
       <button class="admin-nav-btn active" data-panel="dashboard"><i class="fas fa-chart-line"></i> Dashboard &amp; Analytics</button>
       <button class="admin-nav-btn" data-panel="offers"><i class="fas fa-tags"></i> Special Offers</button>
       <button class="admin-nav-btn" data-panel="testimonials"><i class="fas fa-star"></i> Testimonials</button>
       <button class="admin-nav-btn" data-panel="popup"><i class="fas fa-bullhorn"></i> Popup Banner</button>
       <button class="admin-nav-btn" data-panel="video"><i class="fas fa-video"></i> Video Background</button>
+      <button class="admin-nav-btn" data-panel="enquiries"><i class="fas fa-inbox"></i> Enquiries</button>
+      <button class="admin-nav-btn" data-panel="staff"><i class="fas fa-users-cog"></i> Staff Management</button>
       <button class="admin-nav-btn admin-logout" id="logout-btn"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
     </aside>
 
@@ -170,6 +173,55 @@
             </div>
             <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Video Settings</button>
           </form>
+        </div>
+      </section>
+
+      <!-- Enquiries -->
+      <section class="admin-panel" id="panel-enquiries">
+        <h2>Customer Enquiries</h2>
+        <p class="panel-desc">Every Quick Enquiry and Contact form submission is logged here automatically, in addition to instantly opening WhatsApp for the customer as before. Mark items handled once you've followed up.</p>
+        <div class="admin-card">
+          <div class="admin-list" id="enquiries-list"><p class="admin-empty">Loading…</p></div>
+        </div>
+      </section>
+
+      <!-- Staff Management -->
+      <section class="admin-panel" id="panel-staff">
+        <h2>Staff Management</h2>
+        <p class="panel-desc">Only Lead Admin can see this page.</p>
+        <div class="admin-card admin-note">
+          <h3 style="margin-bottom:10px;">How to add a new staff member</h3>
+          <ol style="margin:0; padding-left:18px; font-size:0.9rem; color:var(--a-muted); line-height:1.7;">
+            <li>Go to <strong>Firebase Console → Authentication → Users → Add user</strong> and create their login email + password there. This keeps every password stored only inside Firebase Authentication — never in this database.</li>
+            <li>Copy the <strong>User UID</strong> Firebase generates for them, then paste it into the form below along with their name, email, and role.</li>
+          </ol>
+        </div>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Add / Update Staff Record</h3>
+          <form id="staff-form">
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Firebase User UID</label><input type="text" id="s-uid" placeholder="Paste the UID from Firebase Authentication" required></div>
+              <div class="admin-field"><label>Full Name</label><input type="text" id="s-name" placeholder="e.g. Fatima Al Suwaidi" required></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Email (must match their Auth login)</label><input type="email" id="s-email" placeholder="staff@creativelinetravels.ae" required></div>
+              <div class="admin-field"><label>Role</label>
+                <select id="s-role">
+                  <option value="leadAdmin">Lead Admin — full control</option>
+                  <option value="admin">Admin — content only</option>
+                  <option value="webmaster">Webmaster — content + video/technical</option>
+                  <option value="accounts">Accounts — analytics only (read-only)</option>
+                  <option value="ticketing">Ticketing Staff — enquiries only</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="staff-submit-btn"><i class="fas fa-plus"></i> Save Staff Record</button>
+            <button type="button" class="btn btn-secondary" id="staff-cancel-btn" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Current Staff</h3>
+          <div class="admin-list" id="staff-list"><p class="admin-empty">Loading…</p></div>
         </div>
       </section>
 

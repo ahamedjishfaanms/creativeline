@@ -13,12 +13,12 @@
    ============================================================ */
 
 window.CLT_FIREBASE_CONFIG = {
-  apiKey: "REPLACE_WITH_YOUR_API_KEY",
-  authDomain: "REPLACE_WITH_YOUR_PROJECT.firebaseapp.com",
-  projectId: "REPLACE_WITH_YOUR_PROJECT_ID",
-  storageBucket: "REPLACE_WITH_YOUR_PROJECT.appspot.com",
-  messagingSenderId: "REPLACE_WITH_YOUR_SENDER_ID",
-  appId: "REPLACE_WITH_YOUR_APP_ID"
+  apiKey: "AIzaSyCfy45VeznCHQm8RGKRD52v1mv3YlYbvZ4",
+  authDomain: "creative-line-travels.firebaseapp.com",
+  projectId: "creative-line-travels",
+  storageBucket: "creative-line-travels.firebasestorage.app",
+  messagingSenderId: "763510859163",
+  appId: "1:763510859163:web:822d86eac58e264ecc6d3e"
 };
 
 /* ============================================================

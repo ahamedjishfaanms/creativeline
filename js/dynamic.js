@@ -20,13 +20,37 @@
   }
 
   const {
-    db, collection, doc, getDoc, getDocs, query, where, orderBy,
+    db, collection, doc, getDoc, getDocs, addDoc, query, where, orderBy,
     setDoc, increment, serverTimestamp
   } = fb;
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+
+  /* ---------------- ENQUIRY LOGGING ---------------- */
+  // core.js dispatches this event immediately AFTER opening the WhatsApp
+  // link, for both the Quick Enquiry ticket form and the Contact page form.
+  // We log it here so Ticketing Staff have a record of it in the admin
+  // panel. This never delays or blocks the WhatsApp deep link (which
+  // already happened in core.js before this listener even runs), and if
+  // Firebase is unreachable this whole file never loaded in the first
+  // place — so the WhatsApp behaviour is completely unaffected either way.
+  window.addEventListener('clt:enquiry', async (e) => {
+    try {
+      await addDoc(collection(db, 'enquiries'), {
+        type: e.detail?.type || 'unknown',
+        source: e.detail?.source || 'unknown',
+        message: e.detail?.message || '',
+        details: e.detail?.details || {},
+        page: e.detail?.page || '',
+        status: 'new',
+        createdAt: serverTimestamp()
+      });
+    } catch (err) {
+      console.warn('Could not log enquiry to the database (WhatsApp still opened fine):', err);
+    }
+  });
 
   /* ---------------- VIDEO BACKGROUND ---------------- */
   async function loadVideoBackground(sectionKey) {

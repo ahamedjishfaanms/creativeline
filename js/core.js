@@ -174,24 +174,38 @@ function initEnquiryForm() {
     const activeTab = document.querySelector('.tab-btn.active')?.getAttribute('data-tab') || 'flight';
     let message = "Hi Creative Line Travels, I'm interested in:\n\n";
     const val = (id) => document.getElementById(id)?.value || '';
+    let details = {};
 
     switch (activeTab) {
       case 'flight':
-        message += `*Flight Enquiry*\nFrom: ${val('flight-from')}\nTo: ${val('flight-to')}\nDeparture: ${val('departure-date')}\n`;
-        if (val('return-date')) message += `Return: ${val('return-date')}\n`;
-        message += `Passengers: ${val('passengers')}\nClass: ${val('flight-class')}`;
+        details = { from: val('flight-from'), to: val('flight-to'), departure: val('departure-date'), return: val('return-date'), passengers: val('passengers'), flightClass: val('flight-class') };
+        message += `*Flight Enquiry*\nFrom: ${details.from}\nTo: ${details.to}\nDeparture: ${details.departure}\n`;
+        if (details.return) message += `Return: ${details.return}\n`;
+        message += `Passengers: ${details.passengers}\nClass: ${details.flightClass}`;
         break;
       case 'hotel':
-        message += `*Hotel Enquiry*\nDestination: ${val('hotel-destination')}\nCheck-in: ${val('check-in')}\nCheck-out: ${val('check-out')}\nRooms: ${val('rooms')}\nHotel Type: ${val('hotel-type')}`;
+        details = { destination: val('hotel-destination'), checkIn: val('check-in'), checkOut: val('check-out'), rooms: val('rooms'), hotelType: val('hotel-type') };
+        message += `*Hotel Enquiry*\nDestination: ${details.destination}\nCheck-in: ${details.checkIn}\nCheck-out: ${details.checkOut}\nRooms: ${details.rooms}\nHotel Type: ${details.hotelType}`;
         break;
       case 'tour':
-        message += `*Package Enquiry*\nDestination: ${val('tour-destination')}\nTour Type: ${val('tour-type')}\nTravel Dates: ${val('tour-dates')}\nNumber of People: ${val('tour-pax')}\nBudget: ${val('tour-budget')}`;
+        details = { destination: val('tour-destination'), tourType: val('tour-type'), dates: val('tour-dates'), pax: val('tour-pax'), budget: val('tour-budget') };
+        message += `*Package Enquiry*\nDestination: ${details.destination}\nTour Type: ${details.tourType}\nTravel Dates: ${details.dates}\nNumber of People: ${details.pax}\nBudget: ${details.budget}`;
         break;
       case 'govt':
-        message += `*Government Service Enquiry*\nService Type: ${val('service-type')}\nDetails: ${val('service-details')}\nUrgency: ${val('urgency')}`;
+        details = { serviceType: val('service-type'), serviceDetails: val('service-details'), urgency: val('urgency') };
+        message += `*Government Service Enquiry*\nService Type: ${details.serviceType}\nDetails: ${details.serviceDetails}\nUrgency: ${details.urgency}`;
         break;
     }
     window.open(`https://wa.me/971557504798?text=${encodeURIComponent(message)}`, '_blank');
+
+    // Also log this enquiry to the database (handled by js/dynamic.js, if it
+    // loaded successfully) so Ticketing Staff can see it in the admin panel.
+    // This is a fire-and-forget event: it never delays or blocks the
+    // WhatsApp link above, and if Firebase is unavailable it's simply a
+    // silent no-op — the WhatsApp behaviour above is unaffected either way.
+    window.dispatchEvent(new CustomEvent('clt:enquiry', {
+      detail: { type: activeTab, source: 'quick-enquiry', message, details, page: document.body.getAttribute('data-page') || location.pathname }
+    }));
   });
 }
 
@@ -201,8 +215,13 @@ function initContactForm() {
   contactForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const val = (id) => document.getElementById(id)?.value || '';
-    const fullText = `*New Contact Inquiry*\n\n*Name:* ${val('name')}\n*Email:* ${val('email')}\n*Phone:* ${val('phone')}\n*Subject:* ${val('subject')}\n*Message:* ${val('message')}`;
+    const fields = { name: val('name'), email: val('email'), phone: val('phone'), subject: val('subject'), message: val('message') };
+    const fullText = `*New Contact Inquiry*\n\n*Name:* ${fields.name}\n*Email:* ${fields.email}\n*Phone:* ${fields.phone}\n*Subject:* ${fields.subject}\n*Message:* ${fields.message}`;
     window.open(`https://wa.me/971557504798?text=${encodeURIComponent(fullText)}`, '_blank');
+
+    window.dispatchEvent(new CustomEvent('clt:enquiry', {
+      detail: { type: 'contact', source: 'contact-form', message: fullText, details: fields, page: document.body.getAttribute('data-page') || location.pathname }
+    }));
   });
 }
 

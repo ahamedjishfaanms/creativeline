@@ -27,9 +27,10 @@ css/styles.css       Public site styling (new colour palette)
 css/admin.css        Admin panel styling
 js/firebase-config.js   <-- you paste your Firebase + Cloudinary keys here
 js/firebase-init.js     Firebase connection (no need to edit)
-js/main.js              Site behaviour + loads Offers/Testimonials/Popup/Video
-js/admin.js              Admin panel logic
-firestore.rules      Security rules — paste into Firebase Console
+js/core.js              Site behaviour (menus, forms, animations) — works even if Firebase is down
+js/dynamic.js           Loads Offers/Testimonials/Popup/Video/Enquiries from Firestore
+js/admin.js              Admin panel logic (role-based)
+firestore.rules      Security rules — paste into Firebase Console (role-based access)
 firestore.indexes.json  Optional — for Firebase CLI users
 ads.txt, robots.txt, google06...html   Unchanged from your old site
 MEDIA/               You need to copy your existing images/video folder here
@@ -65,7 +66,7 @@ so your GitHub repo stays small and fast.
 2. Click **Add project**, name it e.g. `creative-line-travels`, and finish the wizard (you can turn off Google Analytics in the wizard — optional).
 3. In the left menu, click **Build → Firestore Database → Create database**. Choose **Production mode** and pick a location close to the UAE (e.g. `europe-west` or `asia-south1`), then **Enable**.
 4. In the left menu, click **Build → Authentication → Get started**. Under **Sign-in method**, enable **Email/Password**.
-5. Go to the **Users** tab and click **Add user**. Enter the email + password *you* want to use to log into `admin.html`. This is your admin login — keep it private.
+5. Go to the **Users** tab and click **Add user**. Enter the email + password *you* want to use as the very first **Lead Admin** login for `admin.html`. Keep it private. Copy the **User UID** shown next to the new user — you'll need it in the next step.
 6. Click the gear icon (top left) → **Project settings**. Scroll to "Your apps" → click the **`</>`** (Web) icon → register an app (any nickname) → it shows a `firebaseConfig` object.
 7. Copy those values into `js/firebase-config.js` in this project (replace every `REPLACE_WITH_...` placeholder).
 
@@ -76,7 +77,25 @@ default contents and paste in everything from `firestore.rules` in this
 project, then click **Publish**.
 
 This makes offers/testimonials/settings publicly readable (so your website
-works) but only editable by someone signed in through `admin.html`.
+works), but write access is now **role-based** — see below.
+
+### Create your first Lead Admin record
+
+The admin panel looks up each signed-in user's role from a `staff`
+collection in Firestore — but only a Lead Admin can normally create staff
+records, which means the very first one has to be added by hand:
+
+1. In Firebase Console, go to **Firestore Database → Data**.
+2. Click **Start collection**, name it exactly `staff`.
+3. For the **Document ID**, paste the **User UID** you copied in step 5 above (not an email — the actual UID string).
+4. Add three fields: `name` (string, your name), `email` (string, the same email you used in step 5), and `role` (string, exactly `leadAdmin`).
+5. Click **Save**.
+
+Now when you sign into `admin.html` with that email/password, you'll see
+every panel, including **Staff Management**, where you can add the rest of
+your team from now on without touching Firebase Console again for their
+role record (you'll still create their Authentication login there — see
+Step 7 below).
 
 ---
 
@@ -149,17 +168,48 @@ Every time you `git push`, Vercel automatically redeploys — no extra steps.
 
 ## Step 7 — Using the Admin Panel
 
-Visit `yourdomain.com/admin.html`, sign in with the email/password you
-created in Step 2. From there:
+Visit `yourdomain.com/admin.html` and sign in. Each staff member sees a
+different set of panels, based on their **role**:
+
+| Role | Can access |
+|---|---|
+| **Lead Admin** | Everything — all content, video/technical settings, Enquiries, and Staff Management |
+| **Admin** | Special Offers, Testimonials, Popup Banner |
+| **Webmaster** | Special Offers, Testimonials, Popup Banner, **and** Video Background |
+| **Accounts** | Dashboard & Analytics only (read-only) |
+| **Ticketing Staff** | Enquiries only |
+
+The panels themselves:
 
 - **Dashboard & Analytics** — built-in page view counter, active offer/testimonial counts, and whether the popup is on.
 - **Special Offers** — add/edit/delete cards shown in the home page's Special Offers section. Turn "Active" off to hide one instantly without deleting it.
 - **Testimonials** — add/edit/delete reviews; pick Home, About, or Both.
 - **Popup Banner** — write a title/message/image/button, toggle it on, and choose whether it shows once per visit or every page load.
 - **Video Background** — paste your Cloudinary (or any direct .mp4) URL for the home and about page headers.
+- **Enquiries** — every Quick Enquiry and Contact form submission is logged here automatically (in addition to the instant WhatsApp message the customer's browser opens as before). Mark items "Handled" once followed up, or delete old ones.
+- **Staff Management** (Lead Admin only) — add or update staff records: paste a Firebase User UID + name/email/role. See "Adding a new staff member" below.
 
 All changes appear on the live site within a few seconds — no redeploy
 needed, since this content comes from Firestore, not from files in GitHub.
+
+### Adding a new staff member
+
+There are two separate steps, on purpose — this keeps every password
+stored only inside Firebase Authentication, never in the Firestore database:
+
+1. **Create their login.** In Firebase Console → Authentication → Users → **Add user**, enter their email and a password for them. Firebase generates a **User UID** for the new account — copy it.
+2. **Assign their role.** In `admin.html` → **Staff Management**, paste that UID along with their name, email, and role, then save.
+
+They can now sign into `admin.html` with the email/password from step 1,
+and will immediately see only the panels their role allows.
+
+To remove someone, delete their record in Staff Management (removes their
+role/permissions) and, if they're leaving for good, also delete their login
+in Firebase Console → Authentication so they can no longer sign in at all.
+
+No staff member has a "forgot password" link or email verification step in
+`admin.html`, by design — if someone forgets their password, reset it for
+them directly in Firebase Console → Authentication → (their user) → **Reset password**.
 
 ---
 
@@ -205,6 +255,12 @@ Firestore Rules.
 **Video doesn't play** — confirm the URL in Admin → Video Background is a
 direct link ending in `.mp4` (not a YouTube/Vimeo page link).
 
+**"Your account is signed in but has no assigned role yet"** — the email
+you signed in with doesn't have a matching record in the `staff`
+collection (or its `role` field is missing/misspelled). Ask a Lead Admin to
+add you in Staff Management, or if you're setting this up for the first
+time, revisit "Create your first Lead Admin record" in Step 2 above.
+
 ---
 
 ## What changed vs. your old site
@@ -216,5 +272,7 @@ direct link ending in `.mp4` (not a YouTube/Vimeo page link).
 - Testimonials/Happy Customers are now admin-editable per page instead of hard-coded in HTML.
 - New popup banner, admin-editable, on/off toggle.
 - New `admin.html` control panel with login, backed by Firebase (free, no Supabase).
+- Multi-staff logins with 5 custom roles (Lead Admin, Admin, Webmaster, Accounts, Ticketing Staff), each seeing only the panels relevant to their job — no shared password.
+- Every Quick Enquiry / Contact form submission is now also logged to a database Enquiries list for Ticketing Staff, in addition to the instant WhatsApp message.
 - Fixed a small bug in the old `contact.html` (a form nested inside another form, which is invalid HTML and could cause submit issues in some browsers).
 - Added `loading="lazy"` to below-the-fold images, `preconnect` hints, and cache headers (`vercel.json`) for faster repeat visits.
