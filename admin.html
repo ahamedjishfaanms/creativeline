@@ -249,7 +249,22 @@
 
         <div class="admin-card">
           <h3 style="margin-bottom:16px;">All Enquiries</h3>
-          <input type="text" id="enquiry-search" class="admin-search-input" placeholder="Search by name, phone, email, type, or notes…">
+          <div class="enquiry-filter-row">
+            <input type="text" id="enquiry-search" class="admin-search-input" placeholder="Search name, phone, email, type, notes…">
+            <select id="enquiry-filter-status">
+              <option value="">All statuses</option>
+              <option value="new">New</option>
+              <option value="handled">Handled</option>
+            </select>
+            <select id="enquiry-filter-type">
+              <option value="">All types</option>
+              <option value="visa">Visa</option>
+              <option value="ticket">Ticket</option>
+              <option value="tour">Tour Package</option>
+              <option value="other">Other Service</option>
+              <option value="auto">Website Form (auto)</option>
+            </select>
+          </div>
           <div class="admin-list" id="enquiries-list"><p class="admin-empty">Loading…</p></div>
         </div>
       </section>

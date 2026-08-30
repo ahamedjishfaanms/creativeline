@@ -781,23 +781,45 @@ function renderEnquiriesList() {
   const list = $('enquiries-list');
   if (!list) return;
   const term = ($('enquiry-search')?.value || '').trim();
-  const filtered = term ? latestEnquiries.filter(({ data }) => enquiryMatchesSearch(data, term)) : latestEnquiries;
+  const statusFilter = $('enquiry-filter-status')?.value || '';
+  const typeFilter = $('enquiry-filter-type')?.value || '';
+
+  let filtered = latestEnquiries;
+  if (statusFilter) filtered = filtered.filter(({ data }) => (data.status || 'new') === statusFilter);
+  if (typeFilter === 'auto') filtered = filtered.filter(({ data }) => data.source !== 'manual');
+  else if (typeFilter) filtered = filtered.filter(({ data }) => data.source === 'manual' && data.type === typeFilter);
+  if (term) filtered = filtered.filter(({ data }) => enquiryMatchesSearch(data, term));
+
   if (!latestEnquiries.length) { list.innerHTML = '<p class="admin-empty">No enquiries yet. Add one above, or they\'ll appear automatically when a visitor uses the Quick Enquiry or Contact form.</p>'; return; }
-  if (!filtered.length) { list.innerHTML = `<p class="admin-empty">No enquiries match "${escapeHtml(term)}".</p>`; return; }
+  if (!filtered.length) { list.innerHTML = '<p class="admin-empty">No enquiries match your search/filters.</p>'; return; }
   list.innerHTML = '';
   filtered.forEach(({ id, data }) => {
     list.appendChild(data.source === 'manual' ? renderManualEnquiryRow(id, data) : renderAutoEnquiryRow(id, data));
   });
 }
 
+// Matches every typed word against the enquiry (so "john visa" finds John's
+// visa enquiry regardless of field order), and separately compares phone
+// numbers with formatting stripped out so "0557504798" still matches
+// "+971 55 750 4798". Also searches inside the auto-logged website-form
+// entries' nested detail fields (route, dates, destination, etc.), not
+// just their headline message.
 function enquiryMatchesSearch(q, term) {
-  const needle = term.toLowerCase();
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const detailValues = q.details ? Object.values(q.details).filter(v => typeof v === 'string') : [];
   const haystack = [
     q.name, q.phone, q.email, ENQUIRY_TYPE_LABELS[q.type] || q.type, q.subTag, q.notes, q.message,
     ENQUIRY_CHANNEL_LABELS[q.channel] || q.channel, q.ticketFrom, q.ticketTo, q.tourPlace, q.serviceSector,
-    q.assignedToName
+    q.assignedToName, q.status === 'handled' ? 'handled' : 'new', ...detailValues
   ].filter(Boolean).join(' ').toLowerCase();
-  return haystack.includes(needle);
+  const haystackDigits = haystack.replace(/[^0-9]/g, '');
+
+  return words.every(word => {
+    if (haystack.includes(word)) return true;
+    const wordDigits = word.replace(/[^0-9]/g, '');
+    return wordDigits.length >= 4 && haystackDigits.includes(wordDigits);
+  });
 }
 
 // The loop/refresh icon on each row — logs today's (or a chosen) date as
@@ -844,6 +866,8 @@ function initEnquiries() {
   }, (err) => { list.innerHTML = '<p class="admin-empty">Could not load enquiries. Check your Firebase setup.</p>'; console.error(err); });
 
   $('enquiry-search').addEventListener('input', () => renderEnquiriesList());
+  $('enquiry-filter-status').addEventListener('change', () => renderEnquiriesList());
+  $('enquiry-filter-type').addEventListener('change', () => renderEnquiriesList());
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
