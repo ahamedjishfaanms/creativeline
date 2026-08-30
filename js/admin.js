@@ -775,6 +775,45 @@ async function initDashboard() {
 const ENQUIRY_TYPE_LABELS = { visa: 'Visa', ticket: 'Ticket', tour: 'Tour Package', other: 'Other Service' };
 const ENQUIRY_CHANNEL_LABELS = { referral: 'Referral', whatsapp: 'WhatsApp', phone: 'Phone Call', walkin: 'Walk-in', social: 'Social Media', website: 'Website', other: 'Other' };
 let editingEnquiryId = null;
+let latestEnquiries = []; // [{id, data}], kept fresh by the enquiries onSnapshot listener, re-filtered locally on search
+
+function renderEnquiriesList() {
+  const list = $('enquiries-list');
+  if (!list) return;
+  const term = ($('enquiry-search')?.value || '').trim();
+  const filtered = term ? latestEnquiries.filter(({ data }) => enquiryMatchesSearch(data, term)) : latestEnquiries;
+  if (!latestEnquiries.length) { list.innerHTML = '<p class="admin-empty">No enquiries yet. Add one above, or they\'ll appear automatically when a visitor uses the Quick Enquiry or Contact form.</p>'; return; }
+  if (!filtered.length) { list.innerHTML = `<p class="admin-empty">No enquiries match "${escapeHtml(term)}".</p>`; return; }
+  list.innerHTML = '';
+  filtered.forEach(({ id, data }) => {
+    list.appendChild(data.source === 'manual' ? renderManualEnquiryRow(id, data) : renderAutoEnquiryRow(id, data));
+  });
+}
+
+function enquiryMatchesSearch(q, term) {
+  const needle = term.toLowerCase();
+  const haystack = [
+    q.name, q.phone, q.email, ENQUIRY_TYPE_LABELS[q.type] || q.type, q.subTag, q.notes, q.message,
+    ENQUIRY_CHANNEL_LABELS[q.channel] || q.channel, q.ticketFrom, q.ticketTo, q.tourPlace, q.serviceSector,
+    q.assignedToName
+  ].filter(Boolean).join(' ').toLowerCase();
+  return haystack.includes(needle);
+}
+
+// The loop/refresh icon on each row — logs today's (or a chosen) date as
+// the last follow-up without changing the New/Handled status.
+async function logFollowUp(id, existingDate) {
+  const today = new Date().toISOString().slice(0, 10);
+  const input = prompt('Log a follow-up date (YYYY-MM-DD):', today);
+  if (input === null) return; // cancelled
+  const dateStr = input.trim() || today;
+  try {
+    await updateDoc(doc(db, 'enquiries', id), { lastFollowUpDate: dateStr });
+    toast('Follow-up logged for ' + dateStr + '.');
+  } catch (err) {
+    toast('Could not log follow-up: ' + err.message, true);
+  }
+}
 
 function initEnquiries() {
   const list = $('enquiries-list');
@@ -799,13 +838,12 @@ function initEnquiries() {
   if (!$('e-enquired-date').value) $('e-enquired-date').value = new Date().toISOString().slice(0, 10);
 
   onSnapshot(query(collection(db, 'enquiries'), orderBy('createdAt', 'desc')), (snap) => {
-    if (snap.empty) { list.innerHTML = '<p class="admin-empty">No enquiries yet. Add one above, or they\'ll appear automatically when a visitor uses the Quick Enquiry or Contact form.</p>'; return; }
-    list.innerHTML = '';
-    snap.forEach(d => {
-      const q = d.data();
-      list.appendChild(q.source === 'manual' ? renderManualEnquiryRow(d.id, q) : renderAutoEnquiryRow(d.id, q));
-    });
+    latestEnquiries = [];
+    snap.forEach(d => latestEnquiries.push({ id: d.id, data: d.data() }));
+    renderEnquiriesList();
   }, (err) => { list.innerHTML = '<p class="admin-empty">Could not load enquiries. Check your Firebase setup.</p>'; console.error(err); });
+
+  $('enquiry-search').addEventListener('input', () => renderEnquiriesList());
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -878,11 +916,13 @@ function renderManualEnquiryRow(id, q) {
     </div>
     <span class="badge ${isHandled ? 'inactive' : ''}">${isHandled ? 'Handled' : 'New'}</span>
     <div class="actions">
-      <button class="btn btn-secondary btn-sm" data-edit="${id}"><i class="fas fa-pen"></i></button>
-      <button class="btn btn-secondary btn-sm" data-toggle="${id}"><i class="fas fa-check"></i></button>
-      <button class="btn btn-danger btn-sm" data-delete="${id}"><i class="fas fa-trash"></i></button>
+      <button class="btn btn-secondary btn-sm" data-edit="${id}" title="Edit"><i class="fas fa-pen"></i></button>
+      <button class="btn btn-secondary btn-sm" data-followup="${id}" title="Log follow-up"><i class="fas fa-rotate"></i></button>
+      <button class="btn btn-secondary btn-sm" data-toggle="${id}" title="Toggle handled"><i class="fas fa-check"></i></button>
+      <button class="btn btn-danger btn-sm" data-delete="${id}" title="Delete"><i class="fas fa-trash"></i></button>
     </div>`;
   row.querySelector('[data-edit]').addEventListener('click', () => editEnquiry(id, q));
+  row.querySelector('[data-followup]').addEventListener('click', () => logFollowUp(id, q.lastFollowUpDate));
   row.querySelector('[data-toggle]').addEventListener('click', () => toggleEnquiryStatus(id, q.status));
   row.querySelector('[data-delete]').addEventListener('click', () => deleteEnquiry(id));
   return row;
@@ -896,14 +936,16 @@ function renderAutoEnquiryRow(id, q) {
   row.innerHTML = `
     <div class="icon-box"><i class="fas ${q.type === 'contact' ? 'fa-envelope' : 'fa-plane-departure'}"></i></div>
     <div class="info">
-      <h4>${escapeHtml((q.type || 'enquiry').toUpperCase())} <small style="color:#94a3b8; font-weight:400;">website form · ${escapeHtml(when)}</small></h4>
+      <h4>${escapeHtml((q.type || 'enquiry').toUpperCase())} <small style="color:#94a3b8; font-weight:400;">website form · ${escapeHtml(when)}${q.lastFollowUpDate ? ` · Last follow-up ${escapeHtml(q.lastFollowUpDate)}` : ''}</small></h4>
       <p style="white-space:pre-wrap; overflow:visible; text-overflow:clip;">${escapeHtml(q.message || '')}</p>
     </div>
     <span class="badge ${isHandled ? 'inactive' : ''}">${isHandled ? 'Handled' : 'New'}</span>
     <div class="actions">
-      <button class="btn btn-secondary btn-sm" data-toggle="${id}"><i class="fas fa-check"></i></button>
-      <button class="btn btn-danger btn-sm" data-delete="${id}"><i class="fas fa-trash"></i></button>
+      <button class="btn btn-secondary btn-sm" data-followup="${id}" title="Log follow-up"><i class="fas fa-rotate"></i></button>
+      <button class="btn btn-secondary btn-sm" data-toggle="${id}" title="Toggle handled"><i class="fas fa-check"></i></button>
+      <button class="btn btn-danger btn-sm" data-delete="${id}" title="Delete"><i class="fas fa-trash"></i></button>
     </div>`;
+  row.querySelector('[data-followup]').addEventListener('click', () => logFollowUp(id, q.lastFollowUpDate));
   row.querySelector('[data-toggle]').addEventListener('click', () => toggleEnquiryStatus(id, q.status));
   row.querySelector('[data-delete]').addEventListener('click', () => deleteEnquiry(id));
   return row;
