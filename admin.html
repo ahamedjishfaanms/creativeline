@@ -36,6 +36,8 @@
       <button class="admin-nav-btn" data-panel="video"><i class="fas fa-video"></i> Video Background</button>
       <button class="admin-nav-btn" data-panel="enquiries"><i class="fas fa-inbox"></i> Enquiries</button>
       <button class="admin-nav-btn" data-panel="staff"><i class="fas fa-users-cog"></i> Staff Management</button>
+      <button class="admin-nav-btn" data-panel="messages"><i class="fas fa-comments"></i> Messages</button>
+      <button class="admin-nav-btn" data-panel="profile"><i class="fas fa-id-badge"></i> My Profile</button>
       <button class="admin-nav-btn admin-logout" id="logout-btn"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
     </aside>
 
@@ -76,7 +78,9 @@
               <div class="admin-field"><label>Old price (optional, struck through)</label><input type="text" id="offer-oldprice" placeholder="e.g. AED 1,299"></div>
             </div>
             <div class="admin-form-row">
-              <div class="admin-field"><label>Image URL</label><input type="url" id="offer-image" placeholder="https://res.cloudinary.com/.../offer.jpg"></div>
+              <div class="admin-field"><label>Image URL</label><input type="url" id="offer-image" placeholder="https://res.cloudinary.com/.../offer.jpg">
+                <div class="upload-row"><input type="file" id="offer-image-file" accept="image/*"><button type="button" class="btn btn-secondary btn-sm" id="offer-image-upload-btn"><i class="fas fa-upload"></i> Upload</button></div>
+              </div>
               <div class="admin-field"><label>Button link (optional — default opens WhatsApp)</label><input type="url" id="offer-link" placeholder="https://wa.me/971557504798?text=..."></div>
             </div>
             <div class="admin-form-row">
@@ -108,7 +112,9 @@
               <div class="admin-field"><label>Quote</label><textarea id="t-quote" placeholder="What did they say?" required></textarea></div>
             </div>
             <div class="admin-form-row">
-              <div class="admin-field"><label>Photo URL</label><input type="url" id="t-image" placeholder="https://..."></div>
+              <div class="admin-field"><label>Photo URL</label><input type="url" id="t-image" placeholder="https://...">
+                <div class="upload-row"><input type="file" id="t-image-file" accept="image/*"><button type="button" class="btn btn-secondary btn-sm" id="t-image-upload-btn"><i class="fas fa-upload"></i> Upload</button></div>
+              </div>
               <div class="admin-field"><label>Rating (1-5)</label><input type="number" id="t-rating" min="1" max="5" value="5"></div>
             </div>
             <div class="admin-form-row">
@@ -145,7 +151,9 @@
               <div class="admin-field"><label>Message</label><textarea id="p-message" placeholder="Details about the announcement"></textarea></div>
             </div>
             <div class="admin-form-row">
-              <div class="admin-field"><label>Image URL (optional)</label><input type="url" id="p-image" placeholder="https://..."></div>
+              <div class="admin-field"><label>Image URL (optional)</label><input type="url" id="p-image" placeholder="https://...">
+                <div class="upload-row"><input type="file" id="p-image-file" accept="image/*"><button type="button" class="btn btn-secondary btn-sm" id="p-image-upload-btn"><i class="fas fa-upload"></i> Upload</button></div>
+              </div>
             </div>
             <div class="admin-form-row">
               <div class="admin-field"><label>Button text</label><input type="text" id="p-cta-text" placeholder="e.g. View Offers"></div>
@@ -179,8 +187,68 @@
       <!-- Enquiries -->
       <section class="admin-panel" id="panel-enquiries">
         <h2>Customer Enquiries</h2>
-        <p class="panel-desc">Every Quick Enquiry and Contact form submission is logged here automatically, in addition to instantly opening WhatsApp for the customer as before. Mark items handled once you've followed up.</p>
+        <p class="panel-desc">Every Quick Enquiry and Contact form submission is logged here automatically. Add enquiries that come in through other channels (referral, WhatsApp, phone, social media) below, and keep them updated as you follow up.</p>
+
         <div class="admin-card">
+          <h3 style="margin-bottom:16px;">Add Enquiry</h3>
+          <form id="enquiry-form">
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Customer Name</label><input type="text" id="e-name" placeholder="Customer's full name" required></div>
+              <div class="admin-field"><label>Lead Source / Medium</label>
+                <select id="e-channel">
+                  <option value="referral">Referral</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="phone">Phone Call</option>
+                  <option value="walkin">Walk-in</option>
+                  <option value="social">Social Media</option>
+                  <option value="website">Website</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Contact Phone</label><input type="tel" id="e-phone" placeholder="e.g. +971 5X XXX XXXX"></div>
+              <div class="admin-field"><label>Contact Email</label><input type="email" id="e-email" placeholder="customer@example.com"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Enquiry Type</label>
+                <select id="e-type">
+                  <option value="visa">Visa</option>
+                  <option value="ticket">Ticket</option>
+                  <option value="tour">Tour Package</option>
+                  <option value="other">Other Service</option>
+                </select>
+              </div>
+              <div class="admin-field"><label>Sub Tag / Category</label><input type="text" id="e-subtag" placeholder="e.g. Tourist Visa, Business Class, Family Package"></div>
+            </div>
+
+            <div class="admin-form-row enquiry-type-fields" data-for="ticket" style="display:none;">
+              <div class="admin-field"><label>From</label><input type="text" id="e-ticket-from" placeholder="e.g. Dubai"></div>
+              <div class="admin-field"><label>To</label><input type="text" id="e-ticket-to" placeholder="e.g. Colombo"></div>
+              <div class="admin-field"><label>Travel Date</label><input type="date" id="e-ticket-date"></div>
+            </div>
+            <div class="admin-form-row enquiry-type-fields" data-for="tour" style="display:none;">
+              <div class="admin-field"><label>Place / Destination Enquired</label><input type="text" id="e-tour-place" placeholder="e.g. Georgia, Maldives"></div>
+            </div>
+            <div class="admin-form-row enquiry-type-fields" data-for="other" style="display:none;">
+              <div class="admin-field"><label>Service Sector</label><input type="text" id="e-service-sector" placeholder="e.g. Document attestation, Insurance"></div>
+            </div>
+
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Attended By / Follow-up Person</label><select id="e-assigned"><option value="">— Select staff —</option></select></div>
+              <div class="admin-field"><label>Enquired Date</label><input type="date" id="e-enquired-date"></div>
+              <div class="admin-field"><label>Last Follow-up Date</label><input type="date" id="e-followup-date"></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Notes</label><textarea id="e-notes" placeholder="Any additional details"></textarea></div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="e-submit-btn"><i class="fas fa-plus"></i> Add Enquiry</button>
+            <button type="button" class="btn btn-secondary" id="e-cancel-btn" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <h3 style="margin-bottom:16px;">All Enquiries</h3>
           <div class="admin-list" id="enquiries-list"><p class="admin-empty">Loading…</p></div>
         </div>
       </section>
@@ -222,6 +290,52 @@
         <div class="admin-card">
           <h3 style="margin-bottom:16px;">Current Staff</h3>
           <div class="admin-list" id="staff-list"><p class="admin-empty">Loading…</p></div>
+        </div>
+      </section>
+
+      <!-- Messages -->
+      <section class="admin-panel" id="panel-messages">
+        <h2>Messages</h2>
+        <p class="panel-desc">Message any staff member directly, or post to your team/branch groups. Only Admin and Lead Admin can add or remove people from a group.</p>
+        <div class="admin-card messages-shell">
+          <div class="messages-sidebar">
+            <div class="messages-section-label">Groups</div>
+            <div id="groups-list" class="messages-contact-list"><p class="admin-empty">Loading…</p></div>
+            <div class="messages-section-label">Staff</div>
+            <div id="staff-contact-list" class="messages-contact-list"><p class="admin-empty">Loading…</p></div>
+          </div>
+          <div class="messages-thread">
+            <div class="messages-thread-header" id="thread-header">Select a conversation</div>
+            <div class="messages-thread-manage" id="thread-manage" style="display:none;"></div>
+            <div class="messages-thread-body" id="thread-body"><p class="admin-empty">Pick a group or a staff member on the left to start chatting.</p></div>
+            <form class="messages-input-row" id="message-form" style="display:none;">
+              <input type="text" id="message-input" placeholder="Type a message…" autocomplete="off">
+              <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-paper-plane"></i></button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- My Profile -->
+      <section class="admin-panel" id="panel-profile">
+        <h2>My Profile</h2>
+        <p class="panel-desc">Update your own photo and contact number. Your online/offline status (shown to other staff in Messages) updates automatically while you're signed in here.</p>
+        <div class="admin-card">
+          <form id="profile-form">
+            <div class="admin-form-row">
+              <div class="admin-field">
+                <label>Profile Photo URL</label>
+                <input type="url" id="profile-photo" placeholder="https://...">
+                <div class="upload-row"><input type="file" id="profile-photo-file" accept="image/*"><button type="button" class="btn btn-secondary btn-sm" id="profile-photo-upload-btn"><i class="fas fa-upload"></i> Upload</button></div>
+              </div>
+              <div class="admin-field"><label>Display Name</label><input type="text" id="profile-name" placeholder="Your name" required></div>
+            </div>
+            <div class="admin-form-row">
+              <div class="admin-field"><label>Contact Number</label><input type="tel" id="profile-phone" placeholder="e.g. +971 55 750 4798"></div>
+              <div class="admin-field"><label>Role (set by Lead Admin)</label><input type="text" id="profile-role" disabled></div>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Profile</button>
+          </form>
         </div>
       </section>
 

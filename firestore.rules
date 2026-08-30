@@ -5,17 +5,23 @@ rules_version = '2';
 //
 // ROLE-BASED ACCESS: every staff member who can sign into admin.html has a
 // matching document at /staff/{uid} (uid = their Firebase Authentication
-// User UID) that stores their name, email, and role. Passwords are NEVER
-// stored in this database — they live only inside Firebase Authentication
-// itself, which Google secures separately.
+// User UID) that stores their name, email, role, phone, photo, and online
+// status. Passwords are NEVER stored in this database — they live only
+// inside Firebase Authentication itself, which Google secures separately.
 //
 // Roles:
 //   leadAdmin  - full control: all content, video/technical settings,
-//                staff management, enquiries, analytics
-//   admin      - Special Offers, Testimonials, Popup Banner only
+//                staff management, enquiries, analytics, all messages/groups
+//   admin      - Special Offers, Testimonials, Popup Banner, and can
+//                add/remove people from message groups
 //   webmaster  - same as admin, PLUS Video Background / technical settings
-//   accounts   - read-only analytics / dashboard
-//   ticketing  - customer enquiries only
+//                and Dashboard & Analytics
+//   accounts   - Dashboard & Analytics (read-only)
+//   ticketing  - customer enquiries, Dashboard & Analytics
+//
+// Messages, groups, and each staff member's own profile are available to
+// every signed-in role — those are internal team tools, not content
+// permissions.
 //
 // Everyone else (site visitors, not signed in) can read public content and
 // submit an enquiry, exactly as before.
@@ -23,8 +29,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions live inside this match block on purpose: get() and
-    // $(database) below are only in scope here, not at the top of the file.
+    // ALL helper functions live inside this one match block on purpose:
+    // get() and $(database) below are only in scope here, not at the top
+    // of the file — and every function that needs a per-collection value
+    // (like which group to check) takes it as a parameter instead of being
+    // declared inside a nested match block, to avoid any further scoping
+    // surprises.
 
     function isSignedIn() {
       return request.auth != null;
@@ -39,11 +49,28 @@ service cloud.firestore {
         : null;
     }
 
-    function isLeadAdmin()    { return myRole() == 'leadAdmin'; }
-    function isContentRole()  { return myRole() in ['leadAdmin', 'admin', 'webmaster']; }
-    function isWebmaster()    { return myRole() in ['leadAdmin', 'webmaster']; }
-    function isAccountsRole() { return myRole() in ['leadAdmin', 'accounts']; }
-    function isTicketing()    { return myRole() in ['leadAdmin', 'ticketing']; }
+    function isLeadAdmin()      { return myRole() == 'leadAdmin'; }
+    function isContentRole()    { return myRole() in ['leadAdmin', 'admin', 'webmaster']; }
+    function isWebmaster()      { return myRole() in ['leadAdmin', 'webmaster']; }
+    function isTicketing()      { return myRole() in ['leadAdmin', 'ticketing']; }
+    function isGroupManager()   { return myRole() in ['leadAdmin', 'admin']; }
+    function canViewDashboard() { return myRole() in ['leadAdmin', 'accounts', 'webmaster', 'ticketing']; }
+
+    // True if the signed-in user is a member of the given group, or is
+    // Lead Admin (who can see/post in every group for oversight).
+    function canAccessGroup(groupId) {
+      return isSignedIn() && (
+        isLeadAdmin() ||
+        request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members
+      );
+    }
+
+    // True if the signed-in user is one of the two people in this DM
+    // conversation.
+    function isConvoParticipant(convoId) {
+      return isSignedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(convoId)).data.participants;
+    }
 
     // Special offers shown on the home page.
     // Admin, Webmaster, and Lead Admin can manage these.
@@ -68,10 +95,10 @@ service cloud.firestore {
     }
 
     // Lightweight built-in analytics counters.
-    // Anyone can silently increment a pageview; only Accounts/Lead Admin
-    // can read the dashboard numbers.
+    // Anyone can silently increment a pageview; Dashboard-visible roles
+    // (Lead Admin, Accounts, Webmaster, Ticketing) can read the numbers.
     match /analytics/{docId} {
-      allow read: if isAccountsRole();
+      allow read: if canViewDashboard();
       allow create: if true;
       allow update: if true
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -80,22 +107,62 @@ service cloud.firestore {
     }
 
     // Customer enquiries. Anyone visiting the site can create one (logged
-    // automatically alongside the instant WhatsApp message) — but only
-    // Ticketing Staff / Lead Admin can view or manage the list.
+    // automatically alongside the instant WhatsApp message, or added
+    // manually by staff) — but only Ticketing Staff / Lead Admin can view
+    // or manage the list.
     match /enquiries/{enquiryId} {
       allow create: if true;
       allow read, update: if isTicketing();
       allow delete: if isLeadAdmin();
     }
 
-    // Staff directory: email, name, role only — never a password.
-    // A signed-in staff member may read their OWN record (so admin.js can
-    // look up its own role right after login); only Lead Admin can list
-    // everyone or create/edit/delete staff records.
+    // Staff directory: email, name, role, phone, photo, online status —
+    // never a password. Any signed-in staff member can read the whole
+    // roster (needed for the assignee picker, the message contact list,
+    // and presence dots). Only Lead Admin can create/delete records or
+    // change someone else's role; a staff member may update ONLY their own
+    // name/phone/photo/online-status fields (their profile + presence).
     match /staff/{staffId} {
-      allow get: if isSignedIn() && (request.auth.uid == staffId || isLeadAdmin());
-      allow list: if isLeadAdmin();
-      allow write: if isLeadAdmin();
+      allow read: if isSignedIn();
+      allow create, delete: if isLeadAdmin();
+      allow update: if isLeadAdmin()
+        || (isSignedIn() && request.auth.uid == staffId
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'phone', 'photoUrl', 'online', 'lastActiveAt', 'updatedAt']));
+    }
+
+    // Message groups (5 fixed branch/team groups). Any signed-in staff
+    // member can see the group list and its membership; only Admin/Lead
+    // Admin can add or remove members (or create the groups in the first
+    // place).
+    match /groups/{groupId} {
+      allow read: if isSignedIn();
+      allow write: if isGroupManager();
+
+      // Group chat messages. Only current members can read/post (Lead
+      // Admin always can, for oversight). The senderUid check on create
+      // stops one staff member from posting as someone else.
+      match /messages/{messageId} {
+        allow read: if canAccessGroup(groupId);
+        allow create: if canAccessGroup(groupId) && request.resource.data.senderUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isLeadAdmin();
+      }
+    }
+
+    // Direct (1:1) messages. The conversation doc's ID is the two
+    // participants' UIDs sorted and joined with "_"; only those two people
+    // can ever read or write it or its messages.
+    match /directMessages/{convoId} {
+      allow get: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn() && request.auth.uid in request.resource.data.participants;
+      allow update: if isSignedIn() && request.auth.uid in resource.data.participants;
+
+      match /messages/{messageId} {
+        allow read: if isConvoParticipant(convoId);
+        allow create: if isConvoParticipant(convoId) && request.resource.data.senderUid == request.auth.uid;
+        allow update, delete: if false;
+      }
     }
   }
 }

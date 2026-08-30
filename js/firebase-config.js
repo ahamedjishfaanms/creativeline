@@ -42,3 +42,19 @@ window.CLT_CLOUDINARY_CLOUD_NAME = "REPLACE_WITH_YOUR_CLOUD_NAME";
 window.CLT_DEFAULT_VIDEO_URL =
   "https://res.cloudinary.com/demo/video/upload/q_auto,f_auto,w_1920/samples/sea-turtle.mp4";
 window.CLT_DEFAULT_POSTER_URL = "MEDIA/hero-poster.jpg";
+
+/* ============================================================
+   IMGBB (for the "Upload" button next to every image field in
+   the admin panel — Offers, Testimonials, Popup, Profile Photo)
+   ============================================================
+   Paste an image, click Upload, and the direct link is filled in for you
+   automatically — no separate image hosting step needed.
+   You shared 4 keys with me; the other 3 in case you ever want to swap
+   this out are:
+     c200352d7a2f43877997c7850109bb72
+     be17e1ee63672e8cd989d57ad5153495 (used twice in what you sent — only
+     counts once)
+   Get/verify a key any time at https://api.imgbb.com/ (log in -> your key
+   is on that page).
+   ============================================================ */
+window.CLT_IMGBB_API_KEY = "ab7046d1bd0dba5881b9e2ff84be6a6c";

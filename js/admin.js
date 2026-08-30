@@ -1,20 +1,24 @@
 // Creative Line Travels — Admin Panel logic
 import {
   db, auth, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
-  setDoc, query, where, orderBy, onSnapshot, serverTimestamp,
+  setDoc, query, where, orderBy, limit, onSnapshot, serverTimestamp,
+  arrayUnion, arrayRemove,
   signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "./firebase-init.js";
 
 const $ = (id) => document.getElementById(id);
+let currentUser = null;
 
 /* ---------------- Roles ---------------- */
 // Which sidebar panels each role is allowed to see/use.
+// "messages" and "profile" are available to every role — they're personal/
+// team-communication tools, not content permissions.
 const ROLE_PANELS = {
-  leadAdmin: ['dashboard', 'offers', 'testimonials', 'popup', 'video', 'enquiries', 'staff'],
-  admin: ['offers', 'testimonials', 'popup'],
-  webmaster: ['offers', 'testimonials', 'popup', 'video'],
-  accounts: ['dashboard'],
-  ticketing: ['enquiries']
+  leadAdmin: ['dashboard', 'offers', 'testimonials', 'popup', 'video', 'enquiries', 'staff', 'messages', 'profile'],
+  admin: ['offers', 'testimonials', 'popup', 'messages', 'profile'],
+  webmaster: ['dashboard', 'offers', 'testimonials', 'popup', 'video', 'messages', 'profile'],
+  accounts: ['dashboard', 'messages', 'profile'],
+  ticketing: ['dashboard', 'enquiries', 'messages', 'profile']
 };
 const ROLE_LABELS = {
   leadAdmin: 'Lead Admin',
@@ -23,6 +27,11 @@ const ROLE_LABELS = {
   accounts: 'Accounts',
   ticketing: 'Ticketing Staff'
 };
+// Roles that may be picked as the "attended by / follow-up person" on an
+// enquiry. Webmaster is deliberately excluded, per how the team is set up.
+const ASSIGNABLE_ROLES = ['leadAdmin', 'admin', 'accounts', 'ticketing'];
+// Roles that may add/remove staff from a group's membership.
+const GROUP_MANAGER_ROLES = ['leadAdmin', 'admin'];
 let currentRole = null;
 
 /* ---------------- Toast ---------------- */
@@ -51,7 +60,10 @@ $('login-btn').addEventListener('click', async () => {
 
 $('login-password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login-btn').click(); });
 
-$('logout-btn').addEventListener('click', () => signOut(auth));
+$('logout-btn').addEventListener('click', async () => {
+  await setOnlineStatus(false);
+  signOut(auth);
+});
 
 onAuthStateChanged(auth, async (user) => {
   if (user) {
@@ -63,22 +75,355 @@ onAuthStateChanged(auth, async (user) => {
         return;
       }
       const staff = staffSnap.data();
+      currentUser = user;
       currentRole = staff.role;
       applyRolePermissions(currentRole, staff.name || user.email);
       $('login-wrap').style.display = 'none';
       $('admin-shell').classList.add('active');
+      startStaffDirectorySubscription();
       initAllPanels();
+      startPresenceHeartbeat();
     } catch (err) {
       console.error(err);
       $('login-error').textContent = 'Could not verify your account role. Please try again.';
       await signOut(auth);
     }
   } else {
+    currentUser = null;
     currentRole = null;
+    stopPresenceHeartbeat();
+    stopStaffDirectorySubscription();
     $('login-wrap').style.display = 'flex';
     $('admin-shell').classList.remove('active');
   }
 });
+
+/* ---------------- Presence (online / offline) ---------------- */
+// Firestore has no built-in "disconnect" detection (that needs Realtime
+// Database, a separate product), so this uses a simple heartbeat instead:
+// while admin.html is open and signed in, we touch our own staff record
+// every 30s. Anyone viewing the staff/messages list treats "online" as
+// online === true AND lastActiveAt within the last 90 seconds — so even a
+// crashed tab (no chance to mark itself offline) goes stale and shows
+// offline within about a minute and a half.
+let presenceTimer = null;
+async function setOnlineStatus(isOnline) {
+  if (!currentUser) return;
+  try {
+    await updateDoc(doc(db, 'staff', currentUser.uid), { online: isOnline, lastActiveAt: serverTimestamp() });
+  } catch (err) { /* never block the UI on a presence write failing */ }
+}
+function startPresenceHeartbeat() {
+  setOnlineStatus(true);
+  presenceTimer = setInterval(() => setOnlineStatus(true), 30000);
+  window.addEventListener('beforeunload', () => setOnlineStatus(false));
+}
+function stopPresenceHeartbeat() {
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = null;
+}
+function isStaffOnline(s) {
+  if (!s || !s.online) return false;
+  const t = s.lastActiveAt?.toDate ? s.lastActiveAt.toDate().getTime() : 0;
+  return (Date.now() - t) < 90000;
+}
+function presenceDot(s) {
+  return `<span class="presence-dot ${isStaffOnline(s) ? 'online' : 'offline'}" title="${isStaffOnline(s) ? 'Online' : 'Offline'}"></span>`;
+}
+
+/* ---------------- IMAGE UPLOAD (ImgBB) ---------------- */
+// Uploads a file to ImgBB and returns its direct image URL. Used by the
+// "Upload" button next to every image-URL field in this panel (Offers,
+// Testimonials, Popup Banner, Profile Photo) so a staff member never has
+// to host an image somewhere else and paste a link by hand.
+async function uploadToImgbb(file) {
+  const key = window.CLT_IMGBB_API_KEY;
+  if (!key) throw new Error("Image upload isn't set up — add CLT_IMGBB_API_KEY in js/firebase-config.js.");
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, { method: 'POST', body: formData });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json || !json.success) {
+    throw new Error(json?.error?.message || `Upload failed (${res.status}).`);
+  }
+  return json.data.url;
+}
+
+// Wires a file input + button so choosing an image and clicking Upload
+// fills in the paired URL text field automatically.
+function wireImageUpload(fileInputId, urlInputId, buttonId) {
+  const fileInput = $(fileInputId);
+  const urlInput = $(urlInputId);
+  const btn = $(buttonId);
+  if (!fileInput || !urlInput || !btn) return;
+  btn.addEventListener('click', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) { toast('Choose an image file first.', true); return; }
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…';
+    try {
+      urlInput.value = await uploadToImgbb(file);
+      toast('Image uploaded — link filled in below.');
+      fileInput.value = '';
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  });
+}
+
+function wireAllImageUploads() {
+  wireImageUpload('offer-image-file', 'offer-image', 'offer-image-upload-btn');
+  wireImageUpload('t-image-file', 't-image', 't-image-upload-btn');
+  wireImageUpload('p-image-file', 'p-image', 'p-image-upload-btn');
+  wireImageUpload('profile-photo-file', 'profile-photo', 'profile-photo-upload-btn');
+}
+wireAllImageUploads();
+
+/* ============================================================
+   MESSAGES (Direct + 5 fixed groups)
+   ============================================================ */
+const FIXED_GROUPS = [
+  { id: 'main-office', name: 'Main Office' },
+  { id: 'al-hayer', name: 'Al Hayer Branch' },
+  { id: 'al-khirayr', name: 'Al Khirayr Branch' },
+  { id: 'shareekath', name: 'Shareekath Branch' },
+  { id: 'social-media', name: 'Social Media Update' }
+];
+let staffDirectory = {};   // uid -> {uid, name, email, role, phone, photoUrl, online, lastActiveAt}
+let groupsDirectory = {};  // groupId -> {id, name, members: [uid,...]}
+let activeThread = null;   // {type:'group', id} or {type:'dm', id: convoId, otherUid}
+let unsubscribeThreadMessages = null;
+let staffDirectoryReady = false;
+let unsubscribeStaffDirectory = null;
+const staffDirectoryListeners = [];
+
+// Shared, panel-agnostic live copy of the staff directory — Messages,
+// Enquiries (assignee picker), and Staff Management (presence dots) all
+// read from this instead of each running their own separate query.
+// Only started AFTER sign-in (called from onAuthStateChanged): a Firestore
+// realtime listener that gets a permission-denied error (as this would,
+// pre-login) does not recover on its own once auth state changes later —
+// it has to be started fresh.
+function startStaffDirectorySubscription() {
+  if (unsubscribeStaffDirectory) return;
+  unsubscribeStaffDirectory = onSnapshot(collection(db, 'staff'), (snap) => {
+    staffDirectory = {};
+    snap.forEach(d => { staffDirectory[d.id] = { uid: d.id, ...d.data() }; });
+    staffDirectoryReady = true;
+    staffDirectoryListeners.forEach(fn => fn(staffDirectory));
+  }, (err) => console.warn('Could not load staff directory:', err));
+}
+function stopStaffDirectorySubscription() {
+  if (unsubscribeStaffDirectory) unsubscribeStaffDirectory();
+  unsubscribeStaffDirectory = null;
+  staffDirectoryReady = false;
+  staffDirectory = {};
+}
+function subscribeStaffDirectory(onChange) {
+  staffDirectoryListeners.push(onChange);
+  if (staffDirectoryReady) onChange(staffDirectory);
+}
+
+function initMessages() {
+  ensureFixedGroupsExist();
+  onSnapshot(collection(db, 'groups'), (snap) => {
+    groupsDirectory = {};
+    snap.forEach(d => { groupsDirectory[d.id] = { id: d.id, ...d.data() }; });
+    renderGroupsList();
+    if (activeThread?.type === 'group') renderGroupManageUI();
+  }, (err) => console.error('Could not load groups:', err));
+
+  subscribeStaffDirectory(() => { renderStaffContactList(); renderGroupManageUI(); });
+
+  $('message-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('message-input');
+    const text = input.value.trim();
+    if (!text || !activeThread) return;
+    input.value = '';
+    const payload = {
+      text,
+      senderUid: currentUser.uid,
+      senderName: staffDirectory[currentUser.uid]?.name || currentUser.email,
+      createdAt: serverTimestamp()
+    };
+    try {
+      const path = activeThread.type === 'group'
+        ? collection(db, 'groups', activeThread.id, 'messages')
+        : collection(db, 'directMessages', activeThread.id, 'messages');
+      await addDoc(path, payload);
+    } catch (err) {
+      toast('Could not send: ' + err.message, true);
+    }
+  });
+}
+
+async function ensureFixedGroupsExist() {
+  // Only Admin/Lead Admin can create groups per the security rules — for
+  // everyone else this silently does nothing, which is fine, since one of
+  // those two roles will have visited this panel already in practice.
+  if (!GROUP_MANAGER_ROLES.includes(currentRole)) return;
+  for (const g of FIXED_GROUPS) {
+    try {
+      const snap = await getDoc(doc(db, 'groups', g.id));
+      if (!snap.exists()) await setDoc(doc(db, 'groups', g.id), { name: g.name, members: [] });
+    } catch (err) { /* ignore — non-critical bootstrap */ }
+  }
+}
+
+function renderGroupsList() {
+  const list = $('groups-list');
+  if (!list) return;
+  const groups = FIXED_GROUPS.map(g => groupsDirectory[g.id] || { id: g.id, name: g.name, members: [] });
+  list.innerHTML = groups.map(g => {
+    const isMine = (g.members || []).includes(currentUser?.uid);
+    const active = activeThread?.type === 'group' && activeThread.id === g.id;
+    return `<div class="contact-row ${active ? 'active' : ''}" data-group="${g.id}">
+      <i class="fas fa-users"></i> <span>${escapeHtml(g.name)}</span>
+      ${isMine ? '' : '<small class="not-member">not a member</small>'}
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-group]').forEach(row => row.addEventListener('click', () => openGroupThread(row.dataset.group)));
+}
+
+function renderStaffContactList() {
+  const list = $('staff-contact-list');
+  if (!list || !currentUser) return;
+  const others = Object.values(staffDirectory).filter(s => s.uid !== currentUser.uid);
+  if (!others.length) { list.innerHTML = '<p class="admin-empty">No other staff yet.</p>'; return; }
+  list.innerHTML = others.map(s => {
+    const convoId = dmConvoId(currentUser.uid, s.uid);
+    const active = activeThread?.type === 'dm' && activeThread.id === convoId;
+    return `<div class="contact-row ${active ? 'active' : ''}" data-dm="${s.uid}">
+      ${presenceDot(s)}<span>${escapeHtml(s.name || s.email || 'Staff')}</span> <small style="color:#94a3b8;">(${escapeHtml(ROLE_LABELS[s.role] || s.role || '')})</small>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-dm]').forEach(row => row.addEventListener('click', () => openDmThread(row.dataset.dm)));
+}
+
+function dmConvoId(uidA, uidB) { return [uidA, uidB].sort().join('_'); }
+
+function openGroupThread(groupId) {
+  const g = groupsDirectory[groupId] || FIXED_GROUPS.find(x => x.id === groupId);
+  activeThread = { type: 'group', id: groupId };
+  $('thread-header').textContent = g.name;
+  renderGroupsList();
+  renderStaffContactList();
+  renderGroupManageUI();
+  subscribeThreadMessages();
+  $('message-form').style.display = 'flex';
+}
+
+async function openDmThread(otherUid) {
+  const convoId = dmConvoId(currentUser.uid, otherUid);
+  activeThread = { type: 'dm', id: convoId, otherUid };
+  const other = staffDirectory[otherUid];
+  $('thread-header').textContent = other?.name || other?.email || 'Direct Message';
+  $('thread-manage').style.display = 'none';
+  renderGroupsList();
+  renderStaffContactList();
+  // Ensure the conversation doc exists with both participants first — the
+  // security rules for the messages subcollection check this parent doc.
+  try {
+    await setDoc(doc(db, 'directMessages', convoId), {
+      participants: [currentUser.uid, otherUid],
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  } catch (err) { console.error(err); }
+  subscribeThreadMessages();
+  $('message-form').style.display = 'flex';
+}
+
+function subscribeThreadMessages() {
+  if (unsubscribeThreadMessages) unsubscribeThreadMessages();
+  const body = $('thread-body');
+  body.innerHTML = '<p class="admin-empty">Loading…</p>';
+  const path = activeThread.type === 'group'
+    ? collection(db, 'groups', activeThread.id, 'messages')
+    : collection(db, 'directMessages', activeThread.id, 'messages');
+  unsubscribeThreadMessages = onSnapshot(query(path, orderBy('createdAt', 'asc'), limit(200)), (snap) => {
+    if (snap.empty) { body.innerHTML = '<p class="admin-empty">No messages yet — say hello!</p>'; return; }
+    body.innerHTML = '';
+    snap.forEach(d => {
+      const m = d.data();
+      const mine = m.senderUid === currentUser.uid;
+      const when = m.createdAt?.toDate ? m.createdAt.toDate().toLocaleString() : 'sending…';
+      const bubble = document.createElement('div');
+      bubble.className = `message-bubble ${mine ? 'mine' : ''}`;
+      bubble.innerHTML = `
+        ${activeThread.type === 'group' && !mine ? `<div class="message-sender">${escapeHtml(m.senderName || '')}</div>` : ''}
+        <div class="message-text">${escapeHtml(m.text || '')}</div>
+        <div class="message-time">${escapeHtml(when)}</div>`;
+      body.appendChild(bubble);
+    });
+    body.scrollTop = body.scrollHeight;
+  }, (err) => { body.innerHTML = '<p class="admin-empty">Could not load messages. You may not be a member of this group yet.</p>'; console.error(err); });
+}
+
+function renderGroupManageUI() {
+  const manageBox = $('thread-manage');
+  if (!manageBox) return;
+  if (!activeThread || activeThread.type !== 'group' || !GROUP_MANAGER_ROLES.includes(currentRole)) {
+    manageBox.style.display = 'none';
+    return;
+  }
+  const g = groupsDirectory[activeThread.id] || { members: [] };
+  const members = g.members || [];
+  manageBox.style.display = 'block';
+  manageBox.innerHTML = `<details><summary>Manage members (${members.length})</summary>
+    <div class="member-toggle-list">
+      ${Object.values(staffDirectory).map(s => `
+        <label class="member-toggle"><input type="checkbox" data-member="${s.uid}" ${members.includes(s.uid) ? 'checked' : ''}> ${escapeHtml(s.name || s.email)} <small>(${escapeHtml(ROLE_LABELS[s.role] || s.role)})</small></label>
+      `).join('')}
+    </div></details>`;
+  manageBox.querySelectorAll('[data-member]').forEach(cb => {
+    cb.addEventListener('change', async () => {
+      const uid = cb.dataset.member;
+      try {
+        await updateDoc(doc(db, 'groups', activeThread.id), { members: cb.checked ? arrayUnion(uid) : arrayRemove(uid) });
+      } catch (err) {
+        toast('Could not update group: ' + err.message, true);
+        cb.checked = !cb.checked;
+      }
+    });
+  });
+}
+
+/* ============================================================
+   MY PROFILE
+   ============================================================ */
+function initProfile() {
+  const form = $('profile-form');
+  getDoc(doc(db, 'staff', currentUser.uid)).then(snap => {
+    if (!snap.exists()) return;
+    const s = snap.data();
+    $('profile-photo').value = s.photoUrl || '';
+    $('profile-name').value = s.name || '';
+    $('profile-phone').value = s.phone || '';
+    $('profile-role').value = ROLE_LABELS[s.role] || s.role || '';
+  }).catch(err => console.warn(err));
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await updateDoc(doc(db, 'staff', currentUser.uid), {
+        name: $('profile-name').value.trim(),
+        phone: $('profile-phone').value.trim(),
+        photoUrl: $('profile-photo').value.trim(),
+        updatedAt: serverTimestamp()
+      });
+      toast('Profile saved.');
+      const pill = $('role-pill');
+      if (pill) pill.textContent = `${$('profile-name').value.trim()} · ${ROLE_LABELS[currentRole] || currentRole}`;
+    } catch (err) {
+      toast('Could not save profile: ' + err.message, true);
+    }
+  });
+}
 
 /* Shows/hides sidebar buttons and panels based on the signed-in role, and
    lands the user on the first panel their role can actually see. */
@@ -125,6 +470,8 @@ function initAllPanels() {
   if (allowed.includes('dashboard')) initDashboard();
   if (allowed.includes('enquiries')) initEnquiries();
   if (allowed.includes('staff')) initStaff();
+  if (allowed.includes('messages')) initMessages();
+  if (allowed.includes('profile')) initProfile();
 }
 
 /* ============================================================
@@ -425,34 +772,173 @@ async function initDashboard() {
 /* ============================================================
    ENQUIRIES (Ticketing Staff, Lead Admin)
    ============================================================ */
+const ENQUIRY_TYPE_LABELS = { visa: 'Visa', ticket: 'Ticket', tour: 'Tour Package', other: 'Other Service' };
+const ENQUIRY_CHANNEL_LABELS = { referral: 'Referral', whatsapp: 'WhatsApp', phone: 'Phone Call', walkin: 'Walk-in', social: 'Social Media', website: 'Website', other: 'Other' };
+let editingEnquiryId = null;
+
 function initEnquiries() {
   const list = $('enquiries-list');
+  const form = $('enquiry-form');
+
+  // Populate the "Attended By / Follow-up Person" dropdown from the shared
+  // staff directory, excluding Webmaster, per how the team is set up.
+  subscribeStaffDirectory((staff) => {
+    const select = $('e-assigned');
+    if (!select) return;
+    const current = select.value;
+    const options = Object.values(staff).filter(s => s.role !== 'webmaster');
+    select.innerHTML = '<option value="">— Select staff —</option>' +
+      options.map(s => `<option value="${s.uid}">${escapeHtml(s.name || s.email)} (${escapeHtml(ROLE_LABELS[s.role] || s.role)})</option>`).join('');
+    if (current) select.value = current;
+  });
+
+  // Show only the fields relevant to the selected enquiry type.
+  $('e-type').addEventListener('change', () => updateEnquiryTypeFields());
+  updateEnquiryTypeFields();
+
+  if (!$('e-enquired-date').value) $('e-enquired-date').value = new Date().toISOString().slice(0, 10);
 
   onSnapshot(query(collection(db, 'enquiries'), orderBy('createdAt', 'desc')), (snap) => {
-    if (snap.empty) { list.innerHTML = '<p class="admin-empty">No enquiries yet — they\'ll appear here automatically when a visitor uses the Quick Enquiry or Contact form.</p>'; return; }
+    if (snap.empty) { list.innerHTML = '<p class="admin-empty">No enquiries yet. Add one above, or they\'ll appear automatically when a visitor uses the Quick Enquiry or Contact form.</p>'; return; }
     list.innerHTML = '';
     snap.forEach(d => {
       const q = d.data();
-      const when = q.createdAt?.toDate ? q.createdAt.toDate().toLocaleString() : '';
-      const isHandled = q.status === 'handled';
-      const row = document.createElement('div');
-      row.className = 'admin-list-item';
-      row.innerHTML = `
-        <div class="icon-box"><i class="fas ${q.type === 'contact' ? 'fa-envelope' : 'fa-plane-departure'}"></i></div>
-        <div class="info">
-          <h4>${escapeHtml((q.type || 'enquiry').toUpperCase())} <small style="color:#94a3b8; font-weight:400;">${escapeHtml(when)}</small></h4>
-          <p style="white-space:pre-wrap; overflow:visible; text-overflow:clip;">${escapeHtml(q.message || '')}</p>
-        </div>
-        <span class="badge ${isHandled ? 'inactive' : ''}">${isHandled ? 'Handled' : 'New'}</span>
-        <div class="actions">
-          <button class="btn btn-secondary btn-sm" data-toggle="${d.id}"><i class="fas fa-check"></i></button>
-          <button class="btn btn-danger btn-sm" data-delete="${d.id}"><i class="fas fa-trash"></i></button>
-        </div>`;
-      list.appendChild(row);
-      row.querySelector('[data-toggle]').addEventListener('click', () => toggleEnquiryStatus(d.id, q.status));
-      row.querySelector('[data-delete]').addEventListener('click', () => deleteEnquiry(d.id));
+      list.appendChild(q.source === 'manual' ? renderManualEnquiryRow(d.id, q) : renderAutoEnquiryRow(d.id, q));
     });
   }, (err) => { list.innerHTML = '<p class="admin-empty">Could not load enquiries. Check your Firebase setup.</p>'; console.error(err); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const type = $('e-type').value;
+    const data = {
+      source: 'manual',
+      name: $('e-name').value.trim(),
+      channel: $('e-channel').value,
+      phone: $('e-phone').value.trim(),
+      email: $('e-email').value.trim(),
+      type,
+      subTag: $('e-subtag').value.trim(),
+      ticketFrom: type === 'ticket' ? $('e-ticket-from').value.trim() : '',
+      ticketTo: type === 'ticket' ? $('e-ticket-to').value.trim() : '',
+      ticketDate: type === 'ticket' ? $('e-ticket-date').value : '',
+      tourPlace: type === 'tour' ? $('e-tour-place').value.trim() : '',
+      serviceSector: type === 'other' ? $('e-service-sector').value.trim() : '',
+      assignedTo: $('e-assigned').value,
+      assignedToName: $('e-assigned').selectedOptions[0]?.text.replace(/\s*\(.+\)$/, '') || '',
+      enquiredDate: $('e-enquired-date').value,
+      lastFollowUpDate: $('e-followup-date').value,
+      notes: $('e-notes').value.trim(),
+      updatedAt: serverTimestamp()
+    };
+    try {
+      if (editingEnquiryId) {
+        await updateDoc(doc(db, 'enquiries', editingEnquiryId), data);
+        toast('Enquiry updated.');
+      } else {
+        data.status = 'new';
+        data.createdAt = serverTimestamp();
+        await addDoc(collection(db, 'enquiries'), data);
+        toast('Enquiry added.');
+      }
+      resetEnquiryForm();
+    } catch (err) {
+      toast('Could not save enquiry: ' + err.message, true);
+    }
+  });
+
+  $('e-cancel-btn').addEventListener('click', resetEnquiryForm);
+}
+
+function updateEnquiryTypeFields() {
+  const type = $('e-type').value;
+  document.querySelectorAll('.enquiry-type-fields').forEach(row => {
+    row.style.display = row.dataset.for === type ? 'flex' : 'none';
+  });
+}
+
+function renderManualEnquiryRow(id, q) {
+  const isHandled = q.status === 'handled';
+  const row = document.createElement('div');
+  row.className = 'admin-list-item';
+  const typeDetail = q.type === 'ticket' ? `${q.ticketFrom || '?'} → ${q.ticketTo || '?'}${q.ticketDate ? ` (${q.ticketDate})` : ''}`
+    : q.type === 'tour' ? (q.tourPlace || '')
+    : q.type === 'other' ? (q.serviceSector || '')
+    : (q.subTag || '');
+  row.innerHTML = `
+    <div class="icon-box"><i class="fas fa-user-tie"></i></div>
+    <div class="info">
+      <h4>${escapeHtml(q.name || 'Customer')} <small style="color:#94a3b8; font-weight:400;">${escapeHtml(ENQUIRY_TYPE_LABELS[q.type] || q.type || '')}${typeDetail ? ' · ' + escapeHtml(typeDetail) : ''}</small></h4>
+      <p style="white-space:normal; overflow:visible; text-overflow:clip;">
+        ${q.phone ? `<i class="fas fa-phone" style="width:14px;"></i> ${escapeHtml(q.phone)} &nbsp; ` : ''}${q.email ? `<i class="fas fa-envelope" style="width:14px;"></i> ${escapeHtml(q.email)} &nbsp; ` : ''}
+        via ${escapeHtml(ENQUIRY_CHANNEL_LABELS[q.channel] || q.channel || 'unknown')}
+        · Attended by ${escapeHtml(q.assignedToName || 'unassigned')}
+        · Enquired ${escapeHtml(q.enquiredDate || '—')} · Last follow-up ${escapeHtml(q.lastFollowUpDate || '—')}
+        ${q.notes ? `<br>${escapeHtml(q.notes)}` : ''}
+      </p>
+    </div>
+    <span class="badge ${isHandled ? 'inactive' : ''}">${isHandled ? 'Handled' : 'New'}</span>
+    <div class="actions">
+      <button class="btn btn-secondary btn-sm" data-edit="${id}"><i class="fas fa-pen"></i></button>
+      <button class="btn btn-secondary btn-sm" data-toggle="${id}"><i class="fas fa-check"></i></button>
+      <button class="btn btn-danger btn-sm" data-delete="${id}"><i class="fas fa-trash"></i></button>
+    </div>`;
+  row.querySelector('[data-edit]').addEventListener('click', () => editEnquiry(id, q));
+  row.querySelector('[data-toggle]').addEventListener('click', () => toggleEnquiryStatus(id, q.status));
+  row.querySelector('[data-delete]').addEventListener('click', () => deleteEnquiry(id));
+  return row;
+}
+
+function renderAutoEnquiryRow(id, q) {
+  const when = q.createdAt?.toDate ? q.createdAt.toDate().toLocaleString() : '';
+  const isHandled = q.status === 'handled';
+  const row = document.createElement('div');
+  row.className = 'admin-list-item';
+  row.innerHTML = `
+    <div class="icon-box"><i class="fas ${q.type === 'contact' ? 'fa-envelope' : 'fa-plane-departure'}"></i></div>
+    <div class="info">
+      <h4>${escapeHtml((q.type || 'enquiry').toUpperCase())} <small style="color:#94a3b8; font-weight:400;">website form · ${escapeHtml(when)}</small></h4>
+      <p style="white-space:pre-wrap; overflow:visible; text-overflow:clip;">${escapeHtml(q.message || '')}</p>
+    </div>
+    <span class="badge ${isHandled ? 'inactive' : ''}">${isHandled ? 'Handled' : 'New'}</span>
+    <div class="actions">
+      <button class="btn btn-secondary btn-sm" data-toggle="${id}"><i class="fas fa-check"></i></button>
+      <button class="btn btn-danger btn-sm" data-delete="${id}"><i class="fas fa-trash"></i></button>
+    </div>`;
+  row.querySelector('[data-toggle]').addEventListener('click', () => toggleEnquiryStatus(id, q.status));
+  row.querySelector('[data-delete]').addEventListener('click', () => deleteEnquiry(id));
+  return row;
+}
+
+function editEnquiry(id, q) {
+  editingEnquiryId = id;
+  $('e-name').value = q.name || '';
+  $('e-channel').value = q.channel || 'referral';
+  $('e-phone').value = q.phone || '';
+  $('e-email').value = q.email || '';
+  $('e-type').value = q.type || 'visa';
+  updateEnquiryTypeFields();
+  $('e-subtag').value = q.subTag || '';
+  $('e-ticket-from').value = q.ticketFrom || '';
+  $('e-ticket-to').value = q.ticketTo || '';
+  $('e-ticket-date').value = q.ticketDate || '';
+  $('e-tour-place').value = q.tourPlace || '';
+  $('e-service-sector').value = q.serviceSector || '';
+  $('e-assigned').value = q.assignedTo || '';
+  $('e-enquired-date').value = q.enquiredDate || '';
+  $('e-followup-date').value = q.lastFollowUpDate || '';
+  $('e-notes').value = q.notes || '';
+  $('e-submit-btn').innerHTML = '<i class="fas fa-save"></i> Save Changes';
+  $('e-cancel-btn').style.display = 'inline-flex';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetEnquiryForm() {
+  editingEnquiryId = null;
+  $('enquiry-form').reset();
+  $('e-enquired-date').value = new Date().toISOString().slice(0, 10);
+  updateEnquiryTypeFields();
+  $('e-submit-btn').innerHTML = '<i class="fas fa-plus"></i> Add Enquiry';
+  $('e-cancel-btn').style.display = 'none';
 }
 
 async function toggleEnquiryStatus(id, currentStatus) {
@@ -481,8 +967,8 @@ function initStaff() {
       const row = document.createElement('div');
       row.className = 'admin-list-item';
       row.innerHTML = `
-        <div class="icon-box"><i class="fas fa-user"></i></div>
-        <div class="info"><h4>${escapeHtml(s.name || 'Unnamed')} <small style="color:#94a3b8;">(${escapeHtml(s.email || '')})</small></h4><p>UID: ${escapeHtml(d.id)}</p></div>
+        <div class="icon-box">${s.photoUrl ? `<img src="${s.photoUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">` : '<i class="fas fa-user"></i>'}</div>
+        <div class="info"><h4>${presenceDot(s)}${escapeHtml(s.name || 'Unnamed')} <small style="color:#94a3b8;">(${escapeHtml(s.email || '')})</small></h4><p>UID: ${escapeHtml(d.id)}${s.phone ? ` · ${escapeHtml(s.phone)}` : ''}</p></div>
         <span class="badge role-badge">${escapeHtml(ROLE_LABELS[s.role] || s.role || '')}</span>
         <div class="actions">
           <button class="btn btn-secondary btn-sm" data-edit="${d.id}"><i class="fas fa-pen"></i></button>

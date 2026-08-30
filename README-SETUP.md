@@ -173,21 +173,29 @@ different set of panels, based on their **role**:
 
 | Role | Can access |
 |---|---|
-| **Lead Admin** | Everything — all content, video/technical settings, Enquiries, and Staff Management |
-| **Admin** | Special Offers, Testimonials, Popup Banner |
-| **Webmaster** | Special Offers, Testimonials, Popup Banner, **and** Video Background |
-| **Accounts** | Dashboard & Analytics only (read-only) |
-| **Ticketing Staff** | Enquiries only |
+| **Lead Admin** | Everything — all content, video/technical settings, Enquiries, Staff Management, Messages (every group), and Dashboard |
+| **Admin** | Special Offers, Testimonials, Popup Banner, Messages (incl. adding/removing group members), My Profile |
+| **Webmaster** | Special Offers, Testimonials, Popup Banner, **and** Video Background, Dashboard & Analytics, Messages, My Profile |
+| **Accounts** | Dashboard & Analytics (read-only), Messages, My Profile |
+| **Ticketing Staff** | Enquiries, Dashboard & Analytics, Messages, My Profile |
+
+Messages and My Profile are available to every role — they're internal team tools, not content permissions.
 
 The panels themselves:
 
 - **Dashboard & Analytics** — built-in page view counter, active offer/testimonial counts, and whether the popup is on.
+- **Messages** — direct 1:1 chat with any staff member, plus 5 fixed team/branch groups (Main Office, Al Hayer Branch, Al Khirayr Branch, Shareekath Branch, Social Media Update). Only Admin and Lead Admin can add or remove people from a group — open a group and click "Manage members." Lead Admin can see and post in every group even without being added, for oversight.
+- **My Profile** — update your own display name, contact number, and photo (upload a file directly — see "Uploading images" below). Your green/gray dot elsewhere in the panel shows whether you're currently online; it updates automatically while `admin.html` is open in your browser and goes gray again roughly 90 seconds after you close the tab.
 - **Special Offers** — add/edit/delete cards shown in the home page's Special Offers section. Turn "Active" off to hide one instantly without deleting it.
 - **Testimonials** — add/edit/delete reviews; pick Home, About, or Both.
 - **Popup Banner** — write a title/message/image/button, toggle it on, and choose whether it shows once per visit or every page load.
 - **Video Background** — paste your Cloudinary (or any direct .mp4) URL for the home and about page headers.
-- **Enquiries** — every Quick Enquiry and Contact form submission is logged here automatically (in addition to the instant WhatsApp message the customer's browser opens as before). Mark items "Handled" once followed up, or delete old ones.
+- **Enquiries** — every Quick Enquiry and Contact form submission is logged here automatically (in addition to the instant WhatsApp message the customer's browser opens as before). It's also a lightweight follow-up CRM: use "Add Enquiry" to log a lead that came in another way (referral, WhatsApp, phone, walk-in, social media). Pick an Enquiry Type — Visa, Ticket, Tour Package, or Other Service — and the form shows the fields relevant to that type (route + travel date for tickets, destination for tour packages, sector for other services), plus a Sub Tag, who's attending/following up (any staff member except Webmaster), the enquired date, and last follow-up date. Edit an entry any time to update its status or follow-up date.
 - **Staff Management** (Lead Admin only) — add or update staff records: paste a Firebase User UID + name/email/role. See "Adding a new staff member" below.
+
+### Uploading images
+
+Every image field in the admin panel (Offer photo, Testimonial photo, Popup image, Profile photo) has an **Upload** button next to its URL field — choose a file and click it, and the direct link is filled in for you automatically via [ImgBB](https://imgbb.com), a free image host. You don't need to host images anywhere yourself or paste links by hand unless you want to use one from elsewhere on the web. The API key this uses lives in `js/firebase-config.js` as `CLT_IMGBB_API_KEY` — swap it for a different ImgBB key any time by editing that one line.
 
 All changes appear on the live site within a few seconds — no redeploy
 needed, since this content comes from Firestore, not from files in GitHub.
